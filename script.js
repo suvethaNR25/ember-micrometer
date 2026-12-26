@@ -56,10 +56,16 @@ const trackCurves = [
   { x0: 861, y0: 631, x1: 1060, y1: 585, x2: 1181, y2: 624, x3: 1440, y3: 565 },
 ];
 const gears = [
-  { x: 1168, y: 297, radius: 113, teeth: 14, speed: 0.055 },
-  { x: 1328, y: 405, radius: 68, teeth: 11, speed: -0.09 },
-  { x: 1062, y: 432, radius: 52, teeth: 10, speed: -0.08 },
+  { x: 1168, y: 297, radius: 113, teeth: 14 },
+  { x: 1328, y: 405, radius: 68, teeth: 11 },
+  { x: 1062, y: 432, radius: 52, teeth: 10 },
 ];
+const gearTrain = {
+  idlerIndex: 2,
+  phase: 0,
+  idleSpeed: 0.00035,
+  referenceTicks: bridges.map((bridge) => bridge.ticks),
+};
 
 let pixelRatio = 1;
 let lastFrameTime = 0;
@@ -495,8 +501,12 @@ function drawFurnace(time) {
   }
 }
 
-function drawGear(gear, time) {
-  const angle = time * gear.speed;
+function drawGear(gear, index, time) {
+  const driver = gears[0];
+  const phase = gearTrain.phase + time * gearTrain.idleSpeed;
+  const angle = index === gearTrain.idlerIndex
+    ? -phase * driver.teeth / gear.teeth
+    : phase * driver.teeth / gear.teeth;
   ctx.save();
   ctx.translate(gear.x, gear.y);
   ctx.rotate(angle);
@@ -787,7 +797,7 @@ function drawScene(time) {
   ctx.fillStyle = "#39291d";
   ctx.fillRect(1003, 271, 16, 137);
   ctx.fillRect(1390, 271, 16, 137);
-  for (const gear of gears) drawGear(gear, time);
+  gears.forEach((gear, index) => drawGear(gear, index, time));
 
   drawFurnace(time);
   drawMicrometer();
@@ -903,7 +913,7 @@ function updateMicrometer() {
   calibrationLabel.textContent = atZero ? "ZERO SET" : atLimit ? "MAX RANGE" : "IN RANGE";
   levelLabel.textContent = `LEVEL ${String(levelOneConfig.number).padStart(2, "0")}`;
   scoreOutput.textContent = String(gameState.score).padStart(3, "0");
-  bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ACTIVE" : "DRAFTS OFF"} · MARBLE Ø ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM · BOTH GAPS ≤ Ø`;
+  bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ACTIVE" : "DRAFTS OFF"} · GEARS LINKED · SAFE GAP ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM`;
   updateBridgeIndicators();
   if (gameState.mode === "calibrating") {
     const uncalibrated = bridges.find((candidate) => candidate.ticks / 100 > levelOneConfig.marbleDiameterMm);
@@ -918,7 +928,31 @@ function updateMicrometer() {
 }
 
 function setMicrometerTicks(ticks) {
-  micrometerState.ticks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  const selectedIndex = gameState.selectedBridgeIndex;
+  const selectedBridge = bridges[selectedIndex];
+  const selectedGear = gears[selectedIndex];
+  const desiredTicks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  const tickAngle = Math.PI * 2 / divisionsPerTurn;
+  const baseTeeth = gears[0].teeth;
+  const phaseDelta = (desiredTicks - selectedBridge.ticks) * tickAngle * selectedGear.teeth / baseTeeth;
+  const phaseBounds = bridges.map((bridge, index) => {
+    const phasePerTick = tickAngle * gears[index].teeth / baseTeeth;
+    return {
+      min: -gearTrain.referenceTicks[index] * phasePerTick,
+      max: (maxMicrometerTicks - gearTrain.referenceTicks[index]) * phasePerTick,
+    };
+  });
+  const minimumPhase = Math.max(...phaseBounds.map((bounds) => bounds.min));
+  const maximumPhase = Math.min(...phaseBounds.map((bounds) => bounds.max));
+  gearTrain.phase = Math.max(minimumPhase, Math.min(maximumPhase, gearTrain.phase + phaseDelta));
+
+  bridges.forEach((bridge, index) => {
+    const ringRotation = gearTrain.phase * baseTeeth / gears[index].teeth;
+    bridge.ticks = Math.max(0, Math.min(maxMicrometerTicks,
+      Math.round(gearTrain.referenceTicks[index] + ringRotation / tickAngle),
+    ));
+  });
+  micrometerState.ticks = selectedBridge.ticks;
   updateMicrometer();
 }
 

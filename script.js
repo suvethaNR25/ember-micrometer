@@ -10,12 +10,28 @@ const bridgePosition = document.querySelector("#bridge-position");
 const bridgeReading = document.querySelector("#bridge-reading");
 const calibrationIndicator = document.querySelector("#calibration-indicator");
 const calibrationLabel = document.querySelector("#calibration-label");
+const bridgeFeedback = document.querySelector("#bridge-feedback");
+const bridgeResult = document.querySelector("#bridge-result");
+const retryButton = document.querySelector("#retry-run");
+const objectiveName = document.querySelector(".objective-name");
 
 const width = 1440;
 const height = 810;
 const divisionsPerTurn = 50;
 const maxMicrometerTicks = 500;
 const dialCenter = { x: 911, y: 501 };
+const bridgeCenterX = 860;
+const marbleStartX = 520;
+const marbleRadius = 17;
+const railHalfWidth = 17;
+const collisionRadius = marbleRadius + railHalfWidth;
+const trackSampleSpacing = 2;
+const pixelsPerMillimeter = 10;
+const trackCurves = [
+  { x0: 0, y0: 610, x1: 185, y1: 558, x2: 279, y2: 650, x3: 442, y3: 621 },
+  { x0: 442, y0: 621, x1: 611, y1: 590, x2: 682, y2: 672, x3: 861, y3: 631 },
+  { x0: 861, y0: 631, x1: 1060, y1: 585, x2: 1181, y2: 624, x3: 1440, y3: 565 },
+];
 const gears = [
   { x: 1168, y: 297, radius: 113, teeth: 14, speed: 0.055 },
   { x: 1328, y: 405, radius: 68, teeth: 11, speed: -0.09 },
@@ -29,7 +45,6 @@ let sceneOffsetX = 0;
 let sceneOffsetY = 0;
 const gameState = {
   mode: "idle",
-  elapsed: 0,
 };
 const micrometerState = {
   ticks: 0,
@@ -37,6 +52,21 @@ const micrometerState = {
   previousPointerAngle: 0,
   dragRemainder: 0,
 };
+const marbleState = {
+  x: marbleStartX,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  rotation: 0,
+  status: "ready",
+  crossing: false,
+  falling: false,
+  bridgeStallTime: 0,
+};
+const trackSamples = Array.from({ length: width / trackSampleSpacing + 1 }, (_, index) => {
+  const x = index * trackSampleSpacing;
+  return { x, y: trackYAt(x) };
+});
 let embers = Array.from({ length: 34 }, (_, i) => ({
   x: 590 + Math.random() * 335,
   y: 455 + Math.random() * 270,
@@ -44,6 +74,179 @@ let embers = Array.from({ length: 34 }, (_, i) => ({
   phase: Math.random() * Math.PI * 2,
   size: 1 + Math.random() * 2.2,
 }));
+
+function cubicValue(start, control1, control2, end, t) {
+  const inverse = 1 - t;
+  return inverse ** 3 * start + 3 * inverse ** 2 * t * control1 + 3 * inverse * t ** 2 * control2 + t ** 3 * end;
+}
+
+function trackYAt(x) {
+  const clampedX = Math.max(0, Math.min(width, x));
+  const curve = clampedX <= trackCurves[0].x3
+    ? trackCurves[0]
+    : clampedX <= trackCurves[1].x3
+      ? trackCurves[1]
+      : trackCurves[2];
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 16; i++) {
+    const middle = (low + high) / 2;
+    if (cubicValue(curve.x0, curve.x1, curve.x2, curve.x3, middle) < clampedX) low = middle;
+    else high = middle;
+  }
+  return cubicValue(curve.y0, curve.y1, curve.y2, curve.y3, (low + high) / 2);
+}
+
+function trackPointAt(x) {
+  const clampedX = Math.max(0, Math.min(width, x));
+  const index = Math.min(trackSamples.length - 2, Math.floor(clampedX / trackSampleSpacing));
+  const start = trackSamples[index];
+  const end = trackSamples[index + 1];
+  const amount = (clampedX - start.x) / (end.x - start.x);
+  return { x: clampedX, y: start.y + (end.y - start.y) * amount };
+}
+
+function trackNormalAt(x) {
+  const before = trackPointAt(x - 1);
+  const after = trackPointAt(x + 1);
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const length = Math.hypot(dx, dy);
+  return { x: dy / length, y: -dx / length };
+}
+
+function bridgeGapBounds() {
+  const gapWidth = (micrometerState.ticks / 100) * pixelsPerMillimeter;
+  return {
+    width: gapWidth,
+    left: bridgeCenterX - gapWidth / 2,
+    right: bridgeCenterX + gapWidth / 2,
+  };
+}
+
+function resetMarble(launch) {
+  const normal = trackNormalAt(marbleStartX);
+  const trackPoint = trackPointAt(marbleStartX);
+  marbleState.x = marbleStartX;
+  marbleState.y = trackPoint.y + normal.y * collisionRadius;
+  marbleState.vx = launch ? 180 : 0;
+  marbleState.vy = 0;
+  marbleState.rotation = 0;
+  marbleState.status = launch ? "rolling" : "ready";
+  marbleState.crossing = false;
+  marbleState.falling = false;
+  marbleState.bridgeStallTime = 0;
+  bridgeFeedback.dataset.outcome = "ready";
+  bridgeResult.textContent = launch ? "ROLLING TO NODES" : "BRIDGE READY";
+  retryButton.hidden = true;
+}
+
+function finishBridgeCrossing(success) {
+  marbleState.status = success ? "success" : "failed";
+  marbleState.falling = !success;
+  bridgeFeedback.dataset.outcome = success ? "success" : "failed";
+  bridgeResult.textContent = success ? "CROSSING SUCCESS" : "CROSSING FAILED";
+  retryButton.hidden = false;
+  runStatus.textContent = success ? "CROSSING SUCCESS" : "CROSSING FAILED";
+  runStatus.parentElement.classList.remove("is-active");
+  runStatus.parentElement.classList.toggle("is-success", success);
+  runStatus.parentElement.classList.toggle("is-failed", !success);
+}
+
+function resolveTrackCollisions(gap, delta) {
+  const first = Math.max(0, Math.floor((marbleState.x - collisionRadius) / trackSampleSpacing));
+  const last = Math.min(trackSamples.length - 2, Math.ceil((marbleState.x + collisionRadius) / trackSampleSpacing));
+  let nearestCollision = null;
+
+  for (let i = first; i <= last; i++) {
+    const start = trackSamples[i];
+    const end = trackSamples[i + 1];
+    if (gap.width > marbleRadius * 2 && start.x < gap.right && end.x > gap.left) continue;
+
+    const segmentX = end.x - start.x;
+    const segmentY = end.y - start.y;
+    const lengthSquared = segmentX * segmentX + segmentY * segmentY;
+    const projection = Math.max(0, Math.min(1,
+      ((marbleState.x - start.x) * segmentX + (marbleState.y - start.y) * segmentY) / lengthSquared,
+    ));
+    const closestX = start.x + segmentX * projection;
+    const closestY = start.y + segmentY * projection;
+    const offsetX = marbleState.x - closestX;
+    const offsetY = marbleState.y - closestY;
+    const distance = Math.hypot(offsetX, offsetY);
+    if (!distance || distance >= collisionRadius) continue;
+
+    const normalX = offsetX / distance;
+    const normalY = offsetY / distance;
+    if (normalY > .35) continue;
+
+    if (!nearestCollision || distance < nearestCollision.distance) {
+      nearestCollision = { distance, normalX, normalY };
+    }
+  }
+
+  if (!nearestCollision) return;
+  const { distance, normalX, normalY } = nearestCollision;
+  const penetration = collisionRadius - distance;
+  marbleState.x += normalX * penetration;
+  marbleState.y += normalY * penetration;
+
+  const normalSpeed = marbleState.vx * normalX + marbleState.vy * normalY;
+  if (normalSpeed < 0) {
+    marbleState.vx -= normalSpeed * 1.04 * normalX;
+    marbleState.vy -= normalSpeed * 1.04 * normalY;
+  }
+
+  const tangentX = -normalY;
+  const tangentY = normalX;
+  const tangentSpeed = marbleState.vx * tangentX + marbleState.vy * tangentY;
+  const friction = Math.min(Math.abs(tangentSpeed), 14 * delta);
+  marbleState.vx -= Math.sign(tangentSpeed) * friction * tangentX;
+  marbleState.vy -= Math.sign(tangentSpeed) * friction * tangentY;
+}
+
+function updateMarblePhysics(delta) {
+  let remaining = delta;
+  while (remaining > 0 && (marbleState.status === "rolling" || marbleState.falling)) {
+    const step = Math.min(remaining, 1 / 120);
+    remaining -= step;
+
+    marbleState.vy += 900 * step;
+    marbleState.vx *= Math.exp(-.08 * step);
+    marbleState.x += marbleState.vx * step;
+    marbleState.y += marbleState.vy * step;
+    marbleState.rotation += marbleState.vx / marbleRadius * step;
+
+    if (marbleState.status === "failed") {
+      if (marbleState.y > height + marbleRadius) marbleState.falling = false;
+      continue;
+    }
+
+    const gap = bridgeGapBounds();
+    resolveTrackCollisions(gap, step);
+
+    if (!marbleState.crossing && marbleState.x + marbleRadius >= gap.left) {
+      marbleState.crossing = true;
+      marbleState.bridgeStallTime = 0;
+      bridgeResult.textContent = "MARBLE ON NODES A → B";
+    }
+
+    const trackTop = trackPointAt(marbleState.x).y - marbleRadius;
+    if (marbleState.crossing && gap.width > marbleRadius * 2 && marbleState.x > gap.left - marbleRadius) {
+      if (marbleState.y > trackTop) finishBridgeCrossing(false);
+      if (marbleState.status === "rolling") {
+        marbleState.bridgeStallTime = Math.abs(marbleState.vx) < 30 ? marbleState.bridgeStallTime + step : 0;
+        if (marbleState.bridgeStallTime > .35) finishBridgeCrossing(false);
+      }
+    }
+
+    if (marbleState.status === "rolling" && marbleState.crossing && marbleState.x > gap.right + marbleRadius) {
+      finishBridgeCrossing(gap.width <= marbleRadius * 2);
+    }
+
+    if (marbleState.status === "rolling" && marbleState.y > height + marbleRadius) finishBridgeCrossing(false);
+  }
+}
 
 function polygon(points, fill, stroke, lineWidth = 1) {
   ctx.beginPath();
@@ -366,7 +569,7 @@ function drawTrack() {
   ctx.stroke(base);
 
   for (let x = 35; x < width; x += 48) {
-    const y = 610 - Math.sin((x / width) * Math.PI * 1.75) * 18 - (x / width) * 22;
+    const y = trackYAt(x);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-.1);
@@ -376,25 +579,6 @@ function drawTrack() {
     ctx.fillRect(-3, -15, 3, 42);
     ctx.restore();
   }
-
-  const marbleX = 310 + (gameState.elapsed * 11) % 390;
-  const marbleY = 609 - Math.sin((marbleX / width) * Math.PI * 1.75) * 18 - (marbleX / width) * 22 - 18;
-  const marble = ctx.createRadialGradient(marbleX - 7, marbleY - 8, 2, marbleX, marbleY, 19);
-  marble.addColorStop(0, "#f2f0e8");
-  marble.addColorStop(.43, "#b9c0bd");
-  marble.addColorStop(1, "#66716f");
-  ctx.fillStyle = marble;
-  ctx.beginPath();
-  ctx.arc(marbleX, marbleY, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#d7d5c8";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.strokeStyle = "#7e8783";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.ellipse(marbleX - 1, marbleY, 8, 14, -.35, -.9, 1.7);
-  ctx.stroke();
 
   ctx.lineCap = "butt";
   ctx.fillStyle = "#352319";
@@ -423,6 +607,60 @@ function drawTrack() {
       ctx.fill();
     }
   }
+
+  const gap = bridgeGapBounds();
+  const bridgeY = trackYAt(bridgeCenterX);
+  if (gap.width > 0) {
+    ctx.fillStyle = "#17130f";
+    ctx.fillRect(gap.left, bridgeY - 27, gap.width, 54);
+    line([[gap.left, bridgeY - 16], [gap.left, bridgeY + 12]], "#c39c66", 2);
+    line([[gap.right, bridgeY - 16], [gap.right, bridgeY + 12]], "#c39c66", 2);
+  }
+
+  const visibleNodeGap = Math.max(gap.width, 10);
+  for (const [x, label] of [
+    [bridgeCenterX - visibleNodeGap / 2, "A"],
+    [bridgeCenterX + visibleNodeGap / 2, "B"],
+  ]) {
+    ctx.fillStyle = "#241b14";
+    ctx.fillRect(x - 4, bridgeY - 20, 8, 39);
+    ctx.fillStyle = "#bd9259";
+    ctx.fillRect(x - 2, bridgeY - 18, 2, 36);
+    ctx.fillStyle = "#e0bd82";
+    ctx.fillRect(x - 5, bridgeY - 21, 10, 3);
+    if (gap.width >= 12) {
+      ctx.fillStyle = "#f0c886";
+      ctx.font = "10px DM Mono, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x, bridgeY - 30);
+    }
+  }
+
+  drawMarble();
+}
+
+function drawMarble() {
+  const { x, y, rotation } = marbleState;
+  const marble = ctx.createRadialGradient(x - 7, y - 8, 2, x, y, 19);
+  marble.addColorStop(0, "#f2f0e8");
+  marble.addColorStop(.43, "#b9c0bd");
+  marble.addColorStop(1, "#66716f");
+  ctx.fillStyle = marble;
+  ctx.beginPath();
+  ctx.arc(x, y, marbleRadius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#d7d5c8";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.strokeStyle = "#7e8783";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(-1, 0, 8, 14, -.35, -.9, 1.7);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawEmbers(time) {
@@ -448,7 +686,7 @@ function drawEmbers(time) {
 function drawScene(time) {
   const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, .05) : 0;
   lastFrameTime = time;
-  if (gameState.mode === "running") gameState.elapsed += delta;
+  if (gameState.mode === "running") updateMarblePhysics(delta);
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   ctx.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
@@ -510,11 +748,14 @@ function setGameMode(mode) {
   buttonLabel.textContent = active ? "PAUSE YOUR RUN" : "RESUME YOUR RUN";
   runStatus.textContent = active ? "RUN IN PROGRESS" : "WORKSHOP PAUSED";
   runStatus.parentElement.classList.toggle("is-active", active);
+  runStatus.parentElement.classList.remove("is-success", "is-failed");
 }
 
 function toggleRun() {
   if (gameState.mode === "idle") {
+    resetMarble(true);
     setGameMode("running");
+    objectiveName.textContent = "Cross the calibrated bridge";
     canvas.focus();
     return;
   }
@@ -587,6 +828,10 @@ function endDialDrag() {
 
 window.addEventListener("resize", resizeCanvas);
 beginButton.addEventListener("click", toggleRun);
+retryButton.addEventListener("click", () => {
+  resetMarble(true);
+  setGameMode("running");
+});
 document.querySelectorAll(".thimble-step").forEach((button) => {
   button.addEventListener("click", () => rotateThimble(Number(button.dataset.turn)));
 });
@@ -650,5 +895,6 @@ window.addEventListener("keydown", (event) => {
 });
 
 resizeCanvas();
+resetMarble(false);
 updateMicrometer();
 requestAnimationFrame(drawScene);

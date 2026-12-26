@@ -246,6 +246,17 @@ button, a { font: inherit; }
 }
 .calibration-scale { display: flex; justify-content: space-between; color: #9c8a70; font-size: 7px; }
 .micrometer-hint { margin: 9px 0 0; color: #b6a184; font-size: 7px; letter-spacing: .07em; }
+.bridge-rule { margin: 5px 0 0; color: #9c8a70; font-size: 7px; letter-spacing: .06em; }
+.bridge-feedback { display: flex; min-height: 25px; align-items: center; gap: 6px; margin-top: 7px; padding-top: 6px; border-top: 1px solid #94734b55; color: #d4c192; font-size: 7px; letter-spacing: .07em; }
+.bridge-feedback[data-outcome="success"] { color: #b8d79b; }
+.bridge-feedback[data-outcome="failed"] { color: #ee9878; }
+.bridge-feedback-dot { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: #d1a361; box-shadow: 0 0 7px #e3a05e; }
+.bridge-feedback[data-outcome="success"] .bridge-feedback-dot { background: #9dc58a; box-shadow: 0 0 7px #9dc58a; }
+.bridge-feedback[data-outcome="failed"] .bridge-feedback-dot { background: #dc7559; box-shadow: 0 0 7px #dc7559; }
+.retry-run { margin-left: auto; padding: 5px 7px; border: 1px solid #94734b8c; background: #37281c; color: #f1c47e; cursor: pointer; font: 7px var(--mono); letter-spacing: .06em; }
+.retry-run:hover { border-color: #e5bb7b; background: #57402a; }
+.retry-run:focus-visible { outline: 2px solid #f2cf94; outline-offset: 2px; }
+.retry-run[hidden] { display: none; }
 
 .hud-bottom { right: 4%; bottom: 4.5%; left: 4%; align-items: flex-end; }
 .objective { display: flex; align-items: center; gap: 10px; }
@@ -255,6 +266,8 @@ button, a { font: inherit; }
 .run-status { display: flex; align-items: center; gap: 8px; padding-bottom: 3px; color: #cfb993; font-size: 9px; }
 .status-dot { width: 6px; height: 6px; background: #d1a361; box-shadow: 0 0 8px #e3a05e; }
 .run-status.is-active .status-dot { background: #9dc58a; box-shadow: 0 0 8px #9dc58a; }
+.run-status.is-success .status-dot { background: #9dc58a; box-shadow: 0 0 8px #9dc58a; }
+.run-status.is-failed .status-dot { background: #dc7559; box-shadow: 0 0 8px #dc7559; }
 .inventory { align-items: flex-end; }
 .inventory-item { display: flex; align-items: center; gap: 6px; color: #f3e5cd; font: 500 12px var(--mono); }
 .inventory-item > span:first-child { color: #bfccd0; font-size: 15px; }
@@ -288,7 +301,7 @@ button, a { font: inherit; }
   .intro { top: 31%; width: 90%; }
   .intro h1 { font-size: clamp(32px, 8vw, 48px); }
   .begin-button { min-width: 190px; height: 39px; }
-  .micrometer-controls { bottom: 17%; left: 5%; width: min(235px, 63%); padding: 10px 11px 8px; }
+  .micrometer-controls { top: 14%; bottom: auto; left: 5%; width: min(235px, 63%); padding: 10px 11px 8px; }
   .hud-bottom { right: 5%; bottom: 4%; left: 5%; }
   .objective { gap: 5px; }
   .objective-icon { font-size: 19px; }

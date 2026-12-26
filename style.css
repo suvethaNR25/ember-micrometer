@@ -96,7 +96,21 @@ button, a { font: inherit; }
 
 #workshop, .scene-vignette { position: absolute; inset: 0; width: 100%; height: 100%; }
 #workshop { display: block; }
-.scene-vignette { pointer-events: none; background: linear-gradient(180deg, #100d0c33 0%, transparent 20%, transparent 69%, #0d0b09b8 100%), radial-gradient(ellipse at center, transparent 42%, #100c09a8 100%); }
+.scene-vignette { z-index: 1; pointer-events: none; background: linear-gradient(180deg, #100d0c33 0%, transparent 20%, transparent 69%, #0d0b09b8 100%), radial-gradient(ellipse at center, transparent 42%, #100c09a8 100%); }
+.scene-vignette::before, .scene-vignette::after { position: absolute; inset: 0; content: ""; }
+.scene-vignette::before {
+  background: repeating-linear-gradient(112deg, #e6c38b08 0 1px, transparent 1px 5px);
+  mix-blend-mode: soft-light;
+  opacity: .55;
+}
+.scene-vignette::after {
+  background: radial-gradient(ellipse at 36% 60%, #f5783026, transparent 34%);
+  animation: furnace-glow 3.2s ease-in-out infinite alternate;
+}
+@keyframes furnace-glow {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
 
 .hud { position: absolute; z-index: 1; display: flex; justify-content: space-between; }
 .hud-top { top: 5.2%; left: 4%; right: 4%; align-items: flex-start; }
@@ -204,4 +218,5 @@ button, a { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  .scene-vignette::after { animation: none; }
 }

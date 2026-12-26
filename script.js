@@ -13,8 +13,14 @@ const gears = [
 ];
 
 let pixelRatio = 1;
-let frame = 0;
-let running = false;
+let lastFrameTime = 0;
+let sceneScale = 1;
+let sceneOffsetX = 0;
+let sceneOffsetY = 0;
+const gameState = {
+  mode: "idle",
+  elapsed: 0,
+};
 let embers = Array.from({ length: 34 }, (_, i) => ({
   x: 590 + Math.random() * 335,
   y: 455 + Math.random() * 270,
@@ -339,7 +345,7 @@ function drawTrack() {
     ctx.restore();
   }
 
-  const marbleX = 310 + (running ? (frame * .18) % 390 : 0);
+  const marbleX = 310 + (gameState.elapsed * 11) % 390;
   const marbleY = 609 - Math.sin((marbleX / width) * Math.PI * 1.75) * 18 - (marbleX / width) * 22 - 18;
   const marble = ctx.createRadialGradient(marbleX - 7, marbleY - 8, 2, marbleX, marbleY, 19);
   marble.addColorStop(0, "#f2f0e8");
@@ -408,8 +414,20 @@ function drawEmbers(time) {
 }
 
 function drawScene(time) {
-  ctx.setTransform(pixelRatio * canvas.clientWidth / width, 0, 0, pixelRatio * canvas.clientHeight / height, 0, 0);
-  ctx.clearRect(0, 0, width, height);
+  const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, .05) : 0;
+  lastFrameTime = time;
+  if (gameState.mode === "running") gameState.elapsed += delta;
+
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  ctx.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio);
+  ctx.setTransform(
+    pixelRatio * sceneScale,
+    0,
+    0,
+    pixelRatio * sceneScale,
+    pixelRatio * sceneOffsetX,
+    pixelRatio * sceneOffsetY,
+  );
   drawBrickwork();
 
   ctx.fillStyle = "#241911";
@@ -437,25 +455,43 @@ function drawScene(time) {
   drawTrack();
   drawEmbers(time);
 
-  frame++;
-  requestAnimationFrame((stamp) => drawScene(stamp / 1000));
+  requestAnimationFrame((stamp) => drawScene(stamp));
 }
 
 function resizeCanvas() {
   const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
   pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(rect.width * pixelRatio);
   canvas.height = Math.round(rect.height * pixelRatio);
+  sceneScale = Math.max(rect.width / width, rect.height / height);
+  sceneOffsetX = (rect.width - width * sceneScale) / 2;
+  sceneOffsetY = (rect.height - height * sceneScale) / 2;
+}
+
+function setGameMode(mode) {
+  gameState.mode = mode;
+  const active = mode === "running";
+  buttonLabel.textContent = active ? "PAUSE YOUR RUN" : "RESUME YOUR RUN";
+  runStatus.textContent = active ? "RUN IN PROGRESS" : "WORKSHOP PAUSED";
+  runStatus.parentElement.classList.toggle("is-active", active);
+}
+
+function toggleRun() {
+  if (gameState.mode === "idle") {
+    setGameMode("running");
+    return;
+  }
+  setGameMode(gameState.mode === "running" ? "paused" : "running");
 }
 
 window.addEventListener("resize", resizeCanvas);
-beginButton.addEventListener("click", () => {
-  if (running) return;
-  running = true;
-  buttonLabel.textContent = "YOUR RUN HAS BEGUN";
-  runStatus.textContent = "RUN IN PROGRESS";
-  runStatus.parentElement.classList.add("is-active");
+beginButton.addEventListener("click", toggleRun);
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && gameState.mode !== "idle") {
+    toggleRun();
+  }
 });
 
 resizeCanvas();
-requestAnimationFrame((stamp) => drawScene(stamp / 1000));
+requestAnimationFrame(drawScene);

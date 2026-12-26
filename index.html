@@ -51,7 +51,7 @@
 
         <aside class="micrometer-controls" aria-label="Micrometer measurement controls">
           <div class="instrument-heading">
-            <span class="eyebrow">MICROMETER / 0.01 MM</span>
+            <span class="eyebrow"><span id="level-label">LEVEL 01</span> · SCORE <output id="score">000</output></span>
             <span class="calibration-indicator" id="calibration-indicator" data-state="zero">
               <span class="calibration-dot" aria-hidden="true"></span>
               <span id="calibration-label">ZERO SET</span>
@@ -73,18 +73,20 @@
           <input id="bridge-position" class="bridge-slider" type="range" min="0" max="5" step="0.01" value="0" aria-label="Calibrated bridge gap">
           <div class="calibration-scale" aria-hidden="true"><span>0.00</span><span>2.50</span><span>5.00 mm</span></div>
           <p class="micrometer-hint">DRAG DIAL · ← → 0.01 · ↑ ↓ 0.10 MM</p>
-          <p class="bridge-rule">MARBLE Ø 3.40 MM · SAFE GAP ≤ Ø</p>
+          <p class="bridge-rule">DRAFTS OFF · MARBLE Ø 3.40 MM · SAFE GAP ≤ Ø</p>
           <div class="bridge-feedback" id="bridge-feedback" data-outcome="ready" aria-live="polite">
             <span class="bridge-feedback-dot" aria-hidden="true"></span>
             <span id="bridge-result">BRIDGE READY</span>
+            <button class="level-action" id="release-marble" type="button" hidden>ROLL MARBLE</button>
             <button class="retry-run" id="retry-run" type="button" hidden>ROLL AGAIN</button>
+            <button class="level-action" id="unlock-level-two" type="button" hidden>UNLOCK LEVEL 2</button>
           </div>
         </aside>
 
         <div class="hud hud-bottom">
           <div class="objective">
             <span class="objective-icon" aria-hidden="true">✳</span>
-            <span><span class="eyebrow">FIRST TASK</span><span class="objective-name">Measure the marble</span></span>
+            <span><span class="eyebrow">FIRST TASK</span><span class="objective-name">Calibrate the bridge</span></span>
           </div>
           <div class="run-status"><span class="status-dot"></span><span id="run-status">WORKSHOP IDLE</span></div>
           <div class="inventory">
@@ -95,7 +97,7 @@
       </section>
 
       <footer class="footer-bar">
-        <span><span class="footer-key">ESC</span> PAUSE</span>
+        <span><span class="footer-key">ESC</span> <span id="escape-action">PAUSE</span></span>
         <span class="footer-center"><span class="footer-spark">✳</span> PATIENCE IS A TOOL, TOO</span>
         <span>BUILT BY HAND <span class="footer-separator">·</span> <span class="version">V.01</span></span>
       </footer>

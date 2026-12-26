@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17130f">
+    <title>Ember &amp; Micrometer — The Bellows Room</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="wordmark" href="#" aria-label="Ember and Micrometer home">
+          <span class="brand-mark" aria-hidden="true">E<span>&amp;</span>M</span>
+          <span class="brand-name">EMBER <span>&amp;</span> MICROMETER</span>
+        </a>
+        <div class="chapter-tag"><span class="chapter-dot"></span> THE FIRST FORGE <span class="tag-divider">/</span> CHAPTER 01</div>
+        <span class="sound-indicator" aria-label="Ambient sound off">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4Zm12-1a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/></svg>
+          <span>SOUND OFF</span>
+        </span>
+      </header>
+
+      <section class="game-card" aria-label="The Bellows Room game screen">
+        <canvas id="workshop" aria-label="An illustrated blacksmith's workshop with a glowing furnace, micrometer, turning gears, and marble track"></canvas>
+        <div class="scene-vignette" aria-hidden="true"></div>
+
+        <div class="hud hud-top">
+          <div class="location">
+            <span class="eyebrow">LOCATION</span>
+            <span class="location-name"><span class="location-icon" aria-hidden="true">⌂</span> THE BELLOWS ROOM</span>
+          </div>
+          <div class="heat-meter" aria-label="Forge temperature: 640 degrees">
+            <span class="eyebrow">FORGE TEMPERATURE</span>
+            <span class="heat-reading"><span class="heat-icon" aria-hidden="true">♨</span> 640<span class="degrees">°</span><small>C</small></span>
+            <span class="heat-track"><span></span></span>
+          </div>
+        </div>
+
+        <div class="intro">
+          <div class="intro-kicker"><span></span> A MAKER’S JOURNEY <span></span></div>
+          <h1>Every great work<br>begins with <em>a spark.</em></h1>
+          <p>Find your measure. Shape what comes next.</p>
+          <button class="begin-button" id="begin-button" type="button">
+            <span id="button-label">ENTER THE WORKSHOP</span>
+            <span class="button-arrow" aria-hidden="true">↗</span>
+          </button>
+          <span class="intro-note">YOUR STORY STARTS HERE</span>
+        </div>
+
+        <div class="hud hud-bottom">
+          <div class="objective">
+            <span class="objective-icon" aria-hidden="true">✳</span>
+            <span><span class="eyebrow">FIRST TASK</span><span class="objective-name">Measure the marble</span></span>
+          </div>
+          <div class="run-status"><span class="status-dot"></span><span id="run-status">WORKSHOP IDLE</span></div>
+          <div class="inventory">
+            <span class="eyebrow">ON THE BENCH</span>
+            <span class="inventory-item"><span aria-hidden="true">◉</span> 1 <span class="inventory-divider"></span> <span class="inventory-label">RAW MARBLE</span></span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer-bar">
+        <span><span class="footer-key">ESC</span> PAUSE</span>
+        <span class="footer-center"><span class="footer-spark">✳</span> PATIENCE IS A TOOL, TOO</span>
+        <span>BUILT BY HAND <span class="footer-separator">·</span> <span class="version">V.01</span></span>
+      </footer>
+    </main>
+  </body>
+</html>

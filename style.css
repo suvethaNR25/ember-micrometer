@@ -189,6 +189,17 @@ button, a { font: inherit; }
 .game-card.is-engaged .micrometer-controls { opacity: 1; visibility: visible; transform: none; }
 .instrument-heading, .bridge-label { display: flex; align-items: center; justify-content: space-between; }
 .instrument-heading .eyebrow { font-size: 8px; }
+.bridge-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
+.bridge-tab { min-width: 0; padding: 6px 7px 5px; border: 1px solid #80654488; background: #201912d9; color: #c7b393; cursor: pointer; text-align: left; font: 7px var(--mono); letter-spacing: .04em; transition: border-color .15s, background .15s; }
+.bridge-tab:hover { border-color: #d3a969; background: #38291c; }
+.bridge-tab.is-selected { border-color: #e0b46f; background: linear-gradient(135deg, #57402a, #2e2218); box-shadow: inset 0 0 0 1px #e0b46f26, 0 0 9px #e0a05021; color: #f1d5a6; }
+.bridge-tab:focus-visible { outline: 2px solid #f2cf94; outline-offset: 2px; }
+.bridge-tab-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 3px; white-space: nowrap; }
+.bridge-tab-heading output { color: #f1d39d; font-size: 8px; }
+.bridge-tab-state { display: block; margin-top: 3px; color: #b89b70; font-size: 6px; letter-spacing: .08em; }
+.bridge-tab[data-state="ready"] .bridge-tab-state { color: #aeca93; }
+.bridge-tab[data-state="passed"] .bridge-tab-state { color: #b8d79b; }
+.bridge-tab[data-state="failed"] .bridge-tab-state { color: #ee9878; }
 .calibration-indicator { display: inline-flex; align-items: center; gap: 5px; color: #d4c192; font-size: 7px; letter-spacing: .08em; }
 .calibration-dot { width: 6px; height: 6px; border-radius: 50%; background: #9dc58a; box-shadow: 0 0 7px #9dc58a; }
 .calibration-indicator[data-state="range"] .calibration-dot { background: #efb466; box-shadow: 0 0 7px #ef9b51; }

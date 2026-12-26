@@ -13,6 +13,8 @@ const calibrationLabel = document.querySelector("#calibration-label");
 const bridgeFeedback = document.querySelector("#bridge-feedback");
 const bridgeResult = document.querySelector("#bridge-result");
 const bridgeRule = document.querySelector(".bridge-rule");
+const selectedBridgeLabel = document.querySelector("#selected-bridge-label");
+const bridgeTabs = Array.from(document.querySelectorAll(".bridge-tab"));
 const retryButton = document.querySelector("#retry-run");
 const releaseButton = document.querySelector("#release-marble");
 const unlockLevelTwoButton = document.querySelector("#unlock-level-two");
@@ -26,7 +28,6 @@ const height = 810;
 const divisionsPerTurn = 50;
 const maxMicrometerTicks = 500;
 const dialCenter = { x: 911, y: 501 };
-const bridgeCenterX = 860;
 const marbleStartX = 520;
 const marbleRadius = 17;
 const railHalfWidth = 17;
@@ -40,6 +41,15 @@ const levelOneConfig = {
   charcoalDrafts: false,
 };
 const maximumSafeGap = levelOneConfig.marbleDiameterMm * pixelsPerMillimeter;
+const micrometerNodes = [
+  { id: "A", x: 650 },
+  { id: "B", x: 860 },
+  { id: "C", x: 1070 },
+];
+const bridges = [
+  { id: "AB", leftNode: "A", rightNode: "B", centerX: 755, ticks: 400, outcome: "pending" },
+  { id: "BC", leftNode: "B", rightNode: "C", centerX: 965, ticks: 400, outcome: "pending" },
+];
 const trackCurves = [
   { x0: 0, y0: 610, x1: 185, y1: 558, x2: 279, y2: 650, x3: 442, y3: 621 },
   { x0: 442, y0: 621, x1: 611, y1: 590, x2: 682, y2: 672, x3: 861, y3: 631 },
@@ -58,6 +68,7 @@ let sceneOffsetX = 0;
 let sceneOffsetY = 0;
 const gameState = {
   mode: "idle",
+  selectedBridgeIndex: 0,
   score: 0,
   levelOneComplete: false,
   levelTwoUnlocked: false,
@@ -78,6 +89,7 @@ const marbleState = {
   crossing: false,
   falling: false,
   bridgeStallTime: 0,
+  bridgeIndex: 0,
 };
 const trackSamples = Array.from({ length: width / trackSampleSpacing + 1 }, (_, index) => {
   const x = index * trackSampleSpacing;
@@ -131,12 +143,13 @@ function trackNormalAt(x) {
   return { x: dy / length, y: -dx / length };
 }
 
-function bridgeGapBounds() {
-  const gapWidth = (micrometerState.ticks / 100) * pixelsPerMillimeter;
+function bridgeGapBounds(bridge = bridges[gameState.selectedBridgeIndex]) {
+  const gapWidth = (bridge.ticks / 100) * pixelsPerMillimeter;
   return {
     width: gapWidth,
-    left: bridgeCenterX - gapWidth / 2,
-    right: bridgeCenterX + gapWidth / 2,
+    left: bridge.centerX - gapWidth / 2,
+    right: bridge.centerX + gapWidth / 2,
+    centerX: bridge.centerX,
   };
 }
 
@@ -152,15 +165,25 @@ function resetMarble(launch) {
   marbleState.crossing = false;
   marbleState.falling = false;
   marbleState.bridgeStallTime = 0;
+  marbleState.bridgeIndex = 0;
+  if (launch) bridges.forEach((bridge) => { bridge.outcome = "pending"; });
   bridgeFeedback.dataset.outcome = "ready";
   bridgeResult.textContent = launch
-    ? "ROLLING TO NODES"
+    ? "ROLLING TO BRIDGE A–B"
     : `SET GAP ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM`;
   releaseButton.hidden = !(!launch && gameState.mode === "calibrating");
   retryButton.hidden = true;
+  updateBridgeIndicators();
 }
 
 function finishBridgeCrossing(success) {
+  if (!success && bridges[marbleState.bridgeIndex]) {
+    const failedBridge = bridges[marbleState.bridgeIndex];
+    failedBridge.outcome = "failed";
+    gameState.selectedBridgeIndex = marbleState.bridgeIndex;
+    micrometerState.ticks = failedBridge.ticks;
+    updateMicrometer();
+  }
   marbleState.status = success ? "success" : "failed";
   marbleState.falling = !success;
   bridgeFeedback.dataset.outcome = success ? "success" : "failed";
@@ -172,21 +195,21 @@ function finishBridgeCrossing(success) {
       scoreOutput.textContent = String(gameState.score).padStart(3, "0");
     }
     bridgeResult.textContent = "LEVEL 1 COMPLETE";
-    objectiveName.textContent = "Bridge crossed · Level 1 complete";
+    objectiveName.textContent = "Path crossed · Level 1 complete";
     retryButton.hidden = true;
     unlockLevelTwoButton.hidden = gameState.levelTwoUnlocked;
   } else {
-    bridgeResult.textContent = "CROSSING FAILED";
+    bridgeResult.textContent = `BRIDGE ${bridges[marbleState.bridgeIndex].leftNode}–${bridges[marbleState.bridgeIndex].rightNode} FAILED`;
     retryButton.hidden = false;
     unlockLevelTwoButton.hidden = true;
   }
-  runStatus.textContent = success ? "LEVEL 1 COMPLETE" : "CROSSING FAILED";
+  runStatus.textContent = success ? "LEVEL 1 COMPLETE" : "BRIDGE FAILED";
   runStatus.parentElement.classList.remove("is-active");
   runStatus.parentElement.classList.toggle("is-success", success);
   runStatus.parentElement.classList.toggle("is-failed", !success);
 }
 
-function resolveTrackCollisions(gap, delta) {
+function resolveTrackCollisions(gaps, delta) {
   const first = Math.max(0, Math.floor((marbleState.x - collisionRadius) / trackSampleSpacing));
   const last = Math.min(trackSamples.length - 2, Math.ceil((marbleState.x + collisionRadius) / trackSampleSpacing));
   let nearestCollision = null;
@@ -194,7 +217,7 @@ function resolveTrackCollisions(gap, delta) {
   for (let i = first; i <= last; i++) {
     const start = trackSamples[i];
     const end = trackSamples[i + 1];
-    if (gap.width > maximumSafeGap && start.x < gap.right && end.x > gap.left) continue;
+    if (gaps.some((gap) => gap.width > maximumSafeGap && start.x < gap.right && end.x > gap.left)) continue;
 
     const segmentX = end.x - start.x;
     const segmentY = end.y - start.y;
@@ -255,18 +278,32 @@ function updateMarblePhysics(delta) {
       continue;
     }
 
-    const gap = bridgeGapBounds();
-    resolveTrackCollisions(gap, step);
+    const gaps = bridges.map((bridge) => bridgeGapBounds(bridge));
+    const bridge = bridges[marbleState.bridgeIndex];
+    if (!bridge) continue;
+    const gap = gaps[marbleState.bridgeIndex];
+    const safeGap = gaps.find((candidate) =>
+      candidate.width <= maximumSafeGap
+      && marbleState.x >= candidate.left - collisionRadius
+      && marbleState.x <= candidate.right + collisionRadius,
+    );
+    if (safeGap) {
+      const slope = (trackPointAt(marbleState.x + 1).y - trackPointAt(marbleState.x - 1).y) / 2;
+      marbleState.y = trackPointAt(marbleState.x).y - collisionRadius;
+      marbleState.vy = marbleState.vx * slope;
+    } else {
+      resolveTrackCollisions(gaps, step);
+    }
 
     if (!marbleState.crossing && marbleState.x + marbleRadius >= gap.left) {
       marbleState.crossing = true;
       marbleState.bridgeStallTime = 0;
-      bridgeResult.textContent = "MARBLE ON NODES A → B";
+      bridgeResult.textContent = `MARBLE ON BRIDGE ${bridge.leftNode}–${bridge.rightNode}`;
     }
 
     const trackTop = trackPointAt(marbleState.x).y - marbleRadius;
-    if (marbleState.crossing && gap.width > maximumSafeGap && marbleState.x > gap.left - marbleRadius) {
-      if (marbleState.y > trackTop) finishBridgeCrossing(false);
+    if (marbleState.crossing && marbleState.x > gap.left - marbleRadius) {
+      if (gap.width > maximumSafeGap && marbleState.y > trackTop) finishBridgeCrossing(false);
       if (marbleState.status === "rolling") {
         marbleState.bridgeStallTime = Math.abs(marbleState.vx) < 30 ? marbleState.bridgeStallTime + step : 0;
         if (marbleState.bridgeStallTime > .35) finishBridgeCrossing(false);
@@ -274,7 +311,21 @@ function updateMarblePhysics(delta) {
     }
 
     if (marbleState.status === "rolling" && marbleState.crossing && marbleState.x > gap.right + marbleRadius) {
-      finishBridgeCrossing(gap.width <= maximumSafeGap);
+      if (gap.width > maximumSafeGap) {
+        finishBridgeCrossing(false);
+      } else {
+        bridge.outcome = "success";
+        updateBridgeIndicators();
+        marbleState.bridgeIndex++;
+        if (marbleState.bridgeIndex === bridges.length) {
+          finishBridgeCrossing(true);
+        } else {
+          marbleState.crossing = false;
+          marbleState.bridgeStallTime = 0;
+          const nextBridge = bridges[marbleState.bridgeIndex];
+          bridgeResult.textContent = `${bridge.leftNode}–${bridge.rightNode} PASSED · NEXT ${nextBridge.leftNode}–${nextBridge.rightNode}`;
+        }
+      }
     }
 
     if (marbleState.status === "rolling" && marbleState.y > height + marbleRadius) finishBridgeCrossing(false);
@@ -641,32 +692,28 @@ function drawTrack() {
     }
   }
 
-  const gap = bridgeGapBounds();
-  const bridgeY = trackYAt(bridgeCenterX);
-  if (gap.width > 0) {
+  for (const bridge of bridges) {
+    const gap = bridgeGapBounds(bridge);
+    const bridgeY = trackYAt(bridge.centerX);
     ctx.fillStyle = "#17130f";
     ctx.fillRect(gap.left, bridgeY - 27, gap.width, 54);
     line([[gap.left, bridgeY - 16], [gap.left, bridgeY + 12]], "#c39c66", 2);
     line([[gap.right, bridgeY - 16], [gap.right, bridgeY + 12]], "#c39c66", 2);
   }
 
-  const visibleNodeGap = Math.max(gap.width, 10);
-  for (const [x, label] of [
-    [bridgeCenterX - visibleNodeGap / 2, "A"],
-    [bridgeCenterX + visibleNodeGap / 2, "B"],
-  ]) {
+  for (const node of micrometerNodes) {
+    const { x, id: label } = node;
+    const bridgeY = trackYAt(x);
     ctx.fillStyle = "#241b14";
     ctx.fillRect(x - 4, bridgeY - 20, 8, 39);
     ctx.fillStyle = "#bd9259";
     ctx.fillRect(x - 2, bridgeY - 18, 2, 36);
     ctx.fillStyle = "#e0bd82";
     ctx.fillRect(x - 5, bridgeY - 21, 10, 3);
-    if (gap.width >= 12) {
-      ctx.fillStyle = "#f0c886";
-      ctx.font = "10px DM Mono, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(label, x, bridgeY - 30);
-    }
+    ctx.fillStyle = "#f0c886";
+    ctx.font = "10px DM Mono, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x, bridgeY - 30);
   }
 
   drawMarble();
@@ -783,14 +830,14 @@ function setGameMode(mode) {
   buttonLabel.textContent = mode === "idle"
     ? "ENTER THE WORKSHOP"
     : calibrating
-      ? "CALIBRATE THE BRIDGE"
+      ? "CALIBRATE BOTH BRIDGES"
       : active
         ? "PAUSE YOUR RUN"
         : "RESUME YOUR RUN";
   runStatus.textContent = mode === "idle"
     ? "WORKSHOP IDLE"
     : calibrating
-      ? "CALIBRATE THE BRIDGE"
+      ? "CALIBRATE BOTH BRIDGES"
       : active
         ? "RUN IN PROGRESS"
         : "WORKSHOP PAUSED";
@@ -804,7 +851,7 @@ function toggleRun() {
     setGameMode("calibrating");
     resetMarble(false);
     updateMicrometer();
-    objectiveName.textContent = `Set gap ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} mm, then roll`;
+    objectiveName.textContent = `Set both gaps ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} mm, then roll`;
     canvas.focus();
     return;
   }
@@ -813,13 +860,38 @@ function toggleRun() {
   }
 }
 
+function updateBridgeIndicators() {
+  bridgeTabs.forEach((tab, index) => {
+    const bridge = bridges[index];
+    if (!bridge) return;
+    const safe = bridge.ticks / 100 <= levelOneConfig.marbleDiameterMm;
+    const state = bridge.outcome === "success"
+      ? "passed"
+      : bridge.outcome === "failed"
+        ? "failed"
+        : safe ? "ready" : "adjust";
+    tab.dataset.state = state;
+    tab.classList.toggle("is-selected", index === gameState.selectedBridgeIndex);
+    tab.setAttribute("aria-pressed", String(index === gameState.selectedBridgeIndex));
+    tab.querySelector("output").textContent = (bridge.ticks / 100).toFixed(2);
+    tab.querySelector(".bridge-tab-state").textContent = state === "passed"
+      ? "PASSED"
+      : state === "failed"
+        ? "FAILED"
+        : safe ? "READY" : "ADJUST GAP";
+  });
+}
+
 function updateMicrometer() {
+  const bridge = bridges[gameState.selectedBridgeIndex];
+  bridge.ticks = micrometerState.ticks;
   const reading = (micrometerState.ticks / 100).toFixed(2);
   dialReading.textContent = reading;
   bridgeReading.textContent = `${reading} mm`;
+  selectedBridgeLabel.textContent = `BRIDGE ${bridge.leftNode}–${bridge.rightNode} GAP`;
   bridgePosition.value = reading;
   bridgePosition.style.setProperty("--bridge-progress", `${micrometerState.ticks / maxMicrometerTicks * 100}%`);
-  bridgePosition.setAttribute("aria-valuetext", `${reading} millimeters`);
+  bridgePosition.setAttribute("aria-valuetext", `Bridge ${bridge.leftNode} to ${bridge.rightNode}: ${reading} millimeters`);
 
   const division = String(micrometerState.ticks % divisionsPerTurn).padStart(2, "0");
   const revolutions = Math.floor(micrometerState.ticks / divisionsPerTurn);
@@ -831,17 +903,29 @@ function updateMicrometer() {
   calibrationLabel.textContent = atZero ? "ZERO SET" : atLimit ? "MAX RANGE" : "IN RANGE";
   levelLabel.textContent = `LEVEL ${String(levelOneConfig.number).padStart(2, "0")}`;
   scoreOutput.textContent = String(gameState.score).padStart(3, "0");
-  bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ACTIVE" : "DRAFTS OFF"} · MARBLE Ø ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM · SAFE GAP ≤ Ø`;
+  bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ACTIVE" : "DRAFTS OFF"} · MARBLE Ø ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM · BOTH GAPS ≤ Ø`;
+  updateBridgeIndicators();
   if (gameState.mode === "calibrating") {
-    const safeGap = (micrometerState.ticks / 100) <= levelOneConfig.marbleDiameterMm;
-    bridgeFeedback.dataset.outcome = safeGap ? "ready" : "warning";
-    bridgeResult.textContent = safeGap ? "GAP SAFE · READY" : "GAP TOO WIDE";
+    const uncalibrated = bridges.find((candidate) => candidate.ticks / 100 > levelOneConfig.marbleDiameterMm);
+    bridgeFeedback.dataset.outcome = uncalibrated ? "warning" : "ready";
+    bridgeResult.textContent = uncalibrated
+      ? uncalibrated === bridge
+        ? `BRIDGE ${bridge.leftNode}–${bridge.rightNode} TOO WIDE`
+        : `CALIBRATE BRIDGE ${uncalibrated.leftNode}–${uncalibrated.rightNode}`
+      : "BOTH BRIDGES READY";
   }
   canvas.setAttribute("aria-label", `Blacksmith workshop. Micrometer reading ${reading} millimeters. Use arrow keys to adjust.`);
 }
 
 function setMicrometerTicks(ticks) {
   micrometerState.ticks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  updateMicrometer();
+}
+
+function selectBridge(index) {
+  if (!bridges[index]) return;
+  gameState.selectedBridgeIndex = index;
+  micrometerState.ticks = bridges[index].ticks;
   updateMicrometer();
 }
 
@@ -891,7 +975,7 @@ releaseButton.addEventListener("click", () => {
   if (gameState.mode !== "calibrating") return;
   resetMarble(true);
   setGameMode("running");
-  objectiveName.textContent = "Cross the calibrated bridge";
+  objectiveName.textContent = "Cross both calibrated bridges";
   canvas.focus();
 });
 retryButton.addEventListener("click", () => {
@@ -907,6 +991,9 @@ unlockLevelTwoButton.addEventListener("click", () => {
 });
 document.querySelectorAll(".thimble-step").forEach((button) => {
   button.addEventListener("click", () => rotateThimble(Number(button.dataset.turn)));
+});
+bridgeTabs.forEach((tab) => {
+  tab.addEventListener("click", () => selectBridge(Number(tab.dataset.bridgeIndex)));
 });
 bridgePosition.addEventListener("input", () => {
   setMicrometerTicks(Number(bridgePosition.value) * 100);
@@ -953,7 +1040,7 @@ window.addEventListener("keydown", (event) => {
     if (gameState.mode === "calibrating") {
       setGameMode("idle");
       resetMarble(false);
-      objectiveName.textContent = "Calibrate the bridge";
+      objectiveName.textContent = "Calibrate both bridges";
     } else if (gameState.mode !== "idle") {
       toggleRun();
     }

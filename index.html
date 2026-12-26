@@ -57,6 +57,16 @@
               <span id="calibration-label">ZERO SET</span>
             </span>
           </div>
+          <div class="bridge-selector" role="group" aria-label="Choose a bridge to calibrate">
+            <button class="bridge-tab is-selected" id="bridge-tab-ab" type="button" data-bridge-index="0" aria-pressed="true">
+              <span class="bridge-tab-heading"><span>BRIDGE A–B</span><output id="bridge-value-ab">4.00</output></span>
+              <span class="bridge-tab-state" id="bridge-status-ab">ADJUST GAP</span>
+            </button>
+            <button class="bridge-tab" id="bridge-tab-bc" type="button" data-bridge-index="1" aria-pressed="false">
+              <span class="bridge-tab-heading"><span>BRIDGE B–C</span><output id="bridge-value-bc">4.00</output></span>
+              <span class="bridge-tab-state" id="bridge-status-bc">ADJUST GAP</span>
+            </button>
+          </div>
           <div class="measurement-display">
             <span class="eyebrow">SPINDLE READING</span>
             <div><output id="dial-reading" aria-live="polite">0.00</output><span class="measurement-unit">mm</span></div>
@@ -67,7 +77,7 @@
             <button class="thimble-step" type="button" data-turn="1" aria-label="Turn thimble clockwise one division">+</button>
           </div>
           <label class="bridge-label" for="bridge-position">
-            <span>BRIDGE GAP</span>
+            <span id="selected-bridge-label">BRIDGE A–B GAP</span>
             <output id="bridge-reading">0.00 mm</output>
           </label>
           <input id="bridge-position" class="bridge-slider" type="range" min="0" max="5" step="0.01" value="0" aria-label="Calibrated bridge gap">
@@ -86,7 +96,7 @@
         <div class="hud hud-bottom">
           <div class="objective">
             <span class="objective-icon" aria-hidden="true">✳</span>
-            <span><span class="eyebrow">FIRST TASK</span><span class="objective-name">Calibrate the bridge</span></span>
+            <span><span class="eyebrow">FIRST TASK</span><span class="objective-name">Calibrate both bridges</span></span>
           </div>
           <div class="run-status"><span class="status-dot"></span><span id="run-status">WORKSHOP IDLE</span></div>
           <div class="inventory">

@@ -23,7 +23,7 @@
       </header>
 
       <section class="game-card" aria-label="The Bellows Room game screen">
-        <canvas id="workshop" aria-label="An illustrated blacksmith's workshop with a glowing furnace, micrometer, turning gears, and marble track"></canvas>
+        <canvas id="workshop" tabindex="0" aria-label="An illustrated blacksmith's workshop with a glowing furnace, micrometer, turning gears, and marble track"></canvas>
         <div class="scene-vignette" aria-hidden="true"></div>
 
         <div class="hud hud-top">
@@ -48,6 +48,32 @@
           </button>
           <span class="intro-note">YOUR STORY STARTS HERE</span>
         </div>
+
+        <aside class="micrometer-controls" aria-label="Micrometer measurement controls">
+          <div class="instrument-heading">
+            <span class="eyebrow">MICROMETER / 0.01 MM</span>
+            <span class="calibration-indicator" id="calibration-indicator" data-state="zero">
+              <span class="calibration-dot" aria-hidden="true"></span>
+              <span id="calibration-label">ZERO SET</span>
+            </span>
+          </div>
+          <div class="measurement-display">
+            <span class="eyebrow">SPINDLE READING</span>
+            <div><output id="dial-reading" aria-live="polite">0.00</output><span class="measurement-unit">mm</span></div>
+          </div>
+          <div class="thimble-controls" aria-label="Turn thimble by one division">
+            <button class="thimble-step" type="button" data-turn="-1" aria-label="Turn thimble counterclockwise one division">−</button>
+            <span id="dial-division">DIV 00 / 50 · 0 REV</span>
+            <button class="thimble-step" type="button" data-turn="1" aria-label="Turn thimble clockwise one division">+</button>
+          </div>
+          <label class="bridge-label" for="bridge-position">
+            <span>BRIDGE POSITION</span>
+            <output id="bridge-reading">0.00 mm</output>
+          </label>
+          <input id="bridge-position" class="bridge-slider" type="range" min="0" max="5" step="0.01" value="0" aria-label="Micrometer bridge position">
+          <div class="calibration-scale" aria-hidden="true"><span>0.00</span><span>2.50</span><span>5.00 mm</span></div>
+          <p class="micrometer-hint">DRAG DIAL · ← → 0.01 · ↑ ↓ 0.10 MM</p>
+        </aside>
 
         <div class="hud hud-bottom">
           <div class="objective">

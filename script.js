@@ -3,9 +3,19 @@ const ctx = canvas.getContext("2d");
 const beginButton = document.querySelector("#begin-button");
 const buttonLabel = document.querySelector("#button-label");
 const runStatus = document.querySelector("#run-status");
+const gameCard = document.querySelector(".game-card");
+const dialReading = document.querySelector("#dial-reading");
+const dialDivision = document.querySelector("#dial-division");
+const bridgePosition = document.querySelector("#bridge-position");
+const bridgeReading = document.querySelector("#bridge-reading");
+const calibrationIndicator = document.querySelector("#calibration-indicator");
+const calibrationLabel = document.querySelector("#calibration-label");
 
 const width = 1440;
 const height = 810;
+const divisionsPerTurn = 50;
+const maxMicrometerTicks = 500;
+const dialCenter = { x: 911, y: 501 };
 const gears = [
   { x: 1168, y: 297, radius: 113, teeth: 14, speed: 0.055 },
   { x: 1328, y: 405, radius: 68, teeth: 11, speed: -0.09 },
@@ -20,6 +30,12 @@ let sceneOffsetY = 0;
 const gameState = {
   mode: "idle",
   elapsed: 0,
+};
+const micrometerState = {
+  ticks: 0,
+  dragging: false,
+  previousPointerAngle: 0,
+  dragRemainder: 0,
 };
 let embers = Array.from({ length: 34 }, (_, i) => ({
   x: 590 + Math.random() * 335,
@@ -237,8 +253,9 @@ function drawGear(gear, time) {
 }
 
 function drawMicrometer() {
+  const bridgeOffset = (micrometerState.ticks / 100) * 6;
   ctx.save();
-  ctx.translate(911, 501);
+  ctx.translate(dialCenter.x, dialCenter.y);
   ctx.rotate(-.14);
 
   ctx.fillStyle = "#211914";
@@ -258,6 +275,8 @@ function drawMicrometer() {
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  ctx.save();
+  ctx.translate(bridgeOffset, 0);
   const body = ctx.createLinearGradient(-8, -9, 106, 15);
   body.addColorStop(0, "#644b34");
   body.addColorStop(.45, "#c29a63");
@@ -281,15 +300,28 @@ function drawMicrometer() {
   ctx.fillRect(136, -10, 8, 20);
   ctx.fillStyle = "#d7b275";
   ctx.beginPath();
-  ctx.arc(150, 0, 12, 0, Math.PI * 2);
+  ctx.arc(150, 0, 17, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#5d4128";
   ctx.lineWidth = 2;
   ctx.stroke();
+  ctx.beginPath();
+  const dialRotation = (micrometerState.ticks % divisionsPerTurn) * Math.PI * 2 / divisionsPerTurn;
+  for (let i = 0; i < divisionsPerTurn; i++) {
+    const angle = (i * Math.PI * 2 / divisionsPerTurn) + dialRotation;
+    const major = i % 5 === 0;
+    const innerRadius = major ? 10 : 12;
+    ctx.moveTo(150 + Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
+    ctx.lineTo(150 + Math.cos(angle) * 15, Math.sin(angle) * 15);
+  }
+  ctx.strokeStyle = "#49331f";
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.fillStyle = "#49331f";
   ctx.beginPath();
-  ctx.arc(150, 0, 4, 0, Math.PI * 2);
+  ctx.arc(150, 0, 3, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 
   ctx.fillStyle = "#c7a36d";
   ctx.fillRect(-25, 49, 58, 8);
@@ -465,12 +497,15 @@ function resizeCanvas() {
   canvas.width = Math.round(rect.width * pixelRatio);
   canvas.height = Math.round(rect.height * pixelRatio);
   sceneScale = Math.max(rect.width / width, rect.height / height);
-  sceneOffsetX = (rect.width - width * sceneScale) / 2;
+  const horizontalOverflow = rect.width - width * sceneScale;
+  const portraitFocus = rect.width / rect.height < width / height ? .63 : .5;
+  sceneOffsetX = horizontalOverflow * portraitFocus;
   sceneOffsetY = (rect.height - height * sceneScale) / 2;
 }
 
 function setGameMode(mode) {
   gameState.mode = mode;
+  gameCard.classList.toggle("is-engaged", mode !== "idle");
   const active = mode === "running";
   buttonLabel.textContent = active ? "PAUSE YOUR RUN" : "RESUME YOUR RUN";
   runStatus.textContent = active ? "RUN IN PROGRESS" : "WORKSHOP PAUSED";
@@ -480,18 +515,140 @@ function setGameMode(mode) {
 function toggleRun() {
   if (gameState.mode === "idle") {
     setGameMode("running");
+    canvas.focus();
     return;
   }
   setGameMode(gameState.mode === "running" ? "paused" : "running");
 }
 
+function updateMicrometer() {
+  const reading = (micrometerState.ticks / 100).toFixed(2);
+  dialReading.textContent = reading;
+  bridgeReading.textContent = `${reading} mm`;
+  bridgePosition.value = reading;
+  bridgePosition.style.setProperty("--bridge-progress", `${micrometerState.ticks / maxMicrometerTicks * 100}%`);
+  bridgePosition.setAttribute("aria-valuetext", `${reading} millimeters`);
+
+  const division = String(micrometerState.ticks % divisionsPerTurn).padStart(2, "0");
+  const revolutions = Math.floor(micrometerState.ticks / divisionsPerTurn);
+  dialDivision.textContent = `DIV ${division} / ${divisionsPerTurn} · ${revolutions} REV`;
+
+  const atZero = micrometerState.ticks === 0;
+  const atLimit = micrometerState.ticks === maxMicrometerTicks;
+  calibrationIndicator.dataset.state = atZero ? "zero" : atLimit ? "limit" : "range";
+  calibrationLabel.textContent = atZero ? "ZERO SET" : atLimit ? "MAX RANGE" : "IN RANGE";
+  canvas.setAttribute("aria-label", `Blacksmith workshop. Micrometer reading ${reading} millimeters. Use arrow keys to adjust.`);
+}
+
+function setMicrometerTicks(ticks) {
+  micrometerState.ticks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  updateMicrometer();
+}
+
+function rotateThimble(divisions) {
+  setMicrometerTicks(micrometerState.ticks + divisions);
+}
+
+function pointerScenePosition(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left - sceneOffsetX) / sceneScale,
+    y: (event.clientY - rect.top - sceneOffsetY) / sceneScale,
+  };
+}
+
+function dialPosition() {
+  const bridgeOffset = (micrometerState.ticks / 100) * 6;
+  const rotatedX = 150 + bridgeOffset;
+  return {
+    x: dialCenter.x + Math.cos(-.14) * rotatedX,
+    y: dialCenter.y + Math.sin(-.14) * rotatedX,
+  };
+}
+
+function pointerIsOnDial(point) {
+  const center = dialPosition();
+  return Math.hypot(point.x - center.x, point.y - center.y) <= 27;
+}
+
+function normalizeAngle(angle) {
+  while (angle > Math.PI) angle -= Math.PI * 2;
+  while (angle < -Math.PI) angle += Math.PI * 2;
+  return angle;
+}
+
+function endDialDrag() {
+  if (!micrometerState.dragging) return;
+  micrometerState.dragging = false;
+  micrometerState.dragRemainder = 0;
+  canvas.classList.remove("is-turning");
+  canvas.style.cursor = "default";
+}
+
 window.addEventListener("resize", resizeCanvas);
 beginButton.addEventListener("click", toggleRun);
+document.querySelectorAll(".thimble-step").forEach((button) => {
+  button.addEventListener("click", () => rotateThimble(Number(button.dataset.turn)));
+});
+bridgePosition.addEventListener("input", () => {
+  setMicrometerTicks(Number(bridgePosition.value) * 100);
+});
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  const point = pointerScenePosition(event);
+  if (!pointerIsOnDial(point)) return;
+  const center = dialPosition();
+  micrometerState.dragging = true;
+  micrometerState.previousPointerAngle = Math.atan2(point.y - center.y, point.x - center.x);
+  micrometerState.dragRemainder = 0;
+  canvas.classList.add("is-turning");
+  canvas.style.cursor = "grabbing";
+  canvas.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+canvas.addEventListener("pointermove", (event) => {
+  const point = pointerScenePosition(event);
+  if (!micrometerState.dragging) {
+    canvas.style.cursor = pointerIsOnDial(point) ? "grab" : "default";
+    return;
+  }
+
+  const center = dialPosition();
+  const angle = Math.atan2(point.y - center.y, point.x - center.x);
+  micrometerState.dragRemainder += normalizeAngle(angle - micrometerState.previousPointerAngle);
+  micrometerState.previousPointerAngle = angle;
+
+  const divisionAngle = Math.PI * 2 / divisionsPerTurn;
+  const divisions = Math.trunc(micrometerState.dragRemainder / divisionAngle);
+  if (divisions) {
+    const previousTicks = micrometerState.ticks;
+    rotateThimble(divisions);
+    const appliedDivisions = micrometerState.ticks - previousTicks;
+    micrometerState.dragRemainder -= appliedDivisions * divisionAngle;
+    if (appliedDivisions !== divisions) micrometerState.dragRemainder = 0;
+  }
+});
+canvas.addEventListener("pointerup", endDialDrag);
+canvas.addEventListener("pointercancel", endDialDrag);
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && gameState.mode !== "idle") {
     toggleRun();
+    return;
+  }
+  if (event.target instanceof HTMLInputElement || gameState.mode === "idle") return;
+
+  const keyboardTurns = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowDown: -10,
+    ArrowUp: 10,
+  };
+  if (keyboardTurns[event.key]) {
+    event.preventDefault();
+    rotateThimble(keyboardTurns[event.key]);
   }
 });
 
 resizeCanvas();
+updateMicrometer();
 requestAnimationFrame(drawScene);

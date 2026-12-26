@@ -57,6 +57,10 @@
               <span id="calibration-label">ZERO SET</span>
             </span>
           </div>
+          <div class="draft-indicator" id="draft-indicator" data-state="standby" role="status" aria-live="polite">
+            <span class="draft-glyph" aria-hidden="true">≋</span>
+            <span id="draft-indicator-text">DRAFTS READY · ROLL TO START</span>
+          </div>
           <div class="bridge-selector" role="group" aria-label="Choose a gear-linked bridge to calibrate; turning either bridge changes both readings">
             <button class="bridge-tab is-selected" id="bridge-tab-ab" type="button" data-bridge-index="0" aria-pressed="true">
               <span class="bridge-tab-heading"><span>BRIDGE A–B</span><output id="bridge-value-ab">4.00</output></span>
@@ -83,7 +87,7 @@
           <input id="bridge-position" class="bridge-slider" type="range" min="0" max="5" step="0.01" value="0" aria-label="Calibrated bridge gap">
           <div class="calibration-scale" aria-hidden="true"><span>0.00</span><span>2.50</span><span>5.00 mm</span></div>
           <p class="micrometer-hint">DRAG DIAL · ← → 0.01 · ↑ ↓ 0.10 MM</p>
-          <p class="bridge-rule">DRAFTS OFF · MARBLE Ø 3.40 MM · SAFE GAP ≤ Ø</p>
+          <p class="bridge-rule">DRAFTS ON · GEARS LINKED · SAFE GAP ≤ 3.40 MM</p>
           <div class="bridge-feedback" id="bridge-feedback" data-outcome="ready" aria-live="polite">
             <span class="bridge-feedback-dot" aria-hidden="true"></span>
             <span id="bridge-result">BRIDGE READY</span>

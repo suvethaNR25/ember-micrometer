@@ -13,6 +13,8 @@ const calibrationLabel = document.querySelector("#calibration-label");
 const bridgeFeedback = document.querySelector("#bridge-feedback");
 const bridgeResult = document.querySelector("#bridge-result");
 const bridgeRule = document.querySelector(".bridge-rule");
+const draftIndicator = document.querySelector("#draft-indicator");
+const draftIndicatorText = document.querySelector("#draft-indicator-text");
 const selectedBridgeLabel = document.querySelector("#selected-bridge-label");
 const bridgeTabs = Array.from(document.querySelectorAll(".bridge-tab"));
 const retryButton = document.querySelector("#retry-run");
@@ -38,7 +40,7 @@ const levelOneConfig = {
   number: 1,
   marbleDiameterMm: 3.4,
   completionScore: 100,
-  charcoalDrafts: false,
+  charcoalDrafts: true,
 };
 const maximumSafeGap = levelOneConfig.marbleDiameterMm * pixelsPerMillimeter;
 const micrometerNodes = [
@@ -50,6 +52,14 @@ const bridges = [
   { id: "AB", leftNode: "A", rightNode: "B", centerX: 755, ticks: 400, outcome: "pending" },
   { id: "BC", leftNode: "B", rightNode: "C", centerX: 965, ticks: 400, outcome: "pending" },
 ];
+const charcoalDraftConfig = {
+  warningSeconds: 1.1,
+  activeSeconds: 2.2,
+  calmSeconds: 1.5,
+  unsafeGapMm: 2.8,
+  windAcceleration: 120,
+  zoneHalfWidth: 145,
+};
 const trackCurves = [
   { x0: 0, y0: 610, x1: 185, y1: 558, x2: 279, y2: 650, x3: 442, y3: 621 },
   { x0: 442, y0: 621, x1: 611, y1: 590, x2: 682, y2: 672, x3: 861, y3: 631 },
@@ -65,6 +75,13 @@ const gearTrain = {
   phase: 0,
   idleSpeed: 0.00035,
   referenceTicks: bridges.map((bridge) => bridge.ticks),
+};
+const draftState = {
+  enabled: false,
+  elapsed: 0,
+  phase: "standby",
+  zoneIndex: 1,
+  noticeKey: "",
 };
 
 let pixelRatio = 1;
@@ -159,6 +176,90 @@ function bridgeGapBounds(bridge = bridges[gameState.selectedBridgeIndex]) {
   };
 }
 
+function bridgeSafeGapLimit(bridgeIndex) {
+  const draftTargetsBridge = draftState.enabled
+    && draftState.phase === "active"
+    && draftState.zoneIndex === bridgeIndex;
+  return draftTargetsBridge
+    ? charcoalDraftConfig.unsafeGapMm * pixelsPerMillimeter
+    : maximumSafeGap;
+}
+
+function updateDraftIndicator() {
+  const bridge = bridges[draftState.zoneIndex];
+  draftIndicator.dataset.state = draftState.phase;
+  if (draftState.phase === "standby") {
+    draftIndicatorText.textContent = "DRAFTS READY · ROLL TO START";
+  } else if (draftState.phase === "warning") {
+    draftIndicatorText.textContent = `DRAFT WARNING · BRIDGE ${bridge.leftNode}–${bridge.rightNode}`;
+  } else if (draftState.phase === "active") {
+    draftIndicatorText.textContent = `DRAFT ACTIVE · BRIDGE ${bridge.leftNode}–${bridge.rightNode}`;
+  } else if (draftState.phase === "calm") {
+    const nextBridge = bridges[(draftState.zoneIndex + 1) % bridges.length];
+    draftIndicatorText.textContent = `DRAFTS CLEAR · NEXT ${nextBridge.leftNode}–${nextBridge.rightNode}`;
+  } else {
+    draftIndicatorText.textContent = "DRAFTS CALMED";
+  }
+}
+
+function updateBridgeRule() {
+  const active = draftState.enabled && draftState.phase === "active";
+  const warning = draftState.enabled && draftState.phase === "warning";
+  if (active) {
+    const bridge = bridges[draftState.zoneIndex];
+    bridgeRule.textContent = `DRAFT ACTIVE · ${bridge.leftNode}–${bridge.rightNode} LIMIT ≤ ${charcoalDraftConfig.unsafeGapMm.toFixed(2)} MM`;
+  } else if (warning) {
+    const bridge = bridges[draftState.zoneIndex];
+    bridgeRule.textContent = `DRAFT WARNING · ${bridge.leftNode}–${bridge.rightNode} SOON · LIMIT ≤ ${charcoalDraftConfig.unsafeGapMm.toFixed(2)} MM`;
+  } else {
+    bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ON" : "DRAFTS OFF"} · GEARS LINKED · SAFE GAP ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM`;
+  }
+}
+
+function updateDraftCycle(delta) {
+  if (!draftState.enabled || gameState.mode === "idle") return;
+  draftState.elapsed += delta;
+  const cycleDuration = charcoalDraftConfig.warningSeconds
+    + charcoalDraftConfig.activeSeconds
+    + charcoalDraftConfig.calmSeconds;
+  const cycleIndex = Math.floor(draftState.elapsed / cycleDuration);
+  const cycleTime = draftState.elapsed % cycleDuration;
+  draftState.zoneIndex = cycleIndex % bridges.length === 0 ? 1 : 0;
+  draftState.phase = cycleTime < charcoalDraftConfig.warningSeconds
+    ? "warning"
+    : cycleTime < charcoalDraftConfig.warningSeconds + charcoalDraftConfig.activeSeconds
+      ? "active"
+      : "calm";
+
+  const noticeKey = `${draftState.phase}:${draftState.zoneIndex}`;
+  if (noticeKey !== draftState.noticeKey) {
+    draftState.noticeKey = noticeKey;
+    updateDraftIndicator();
+    updateBridgeRule();
+    updateBridgeIndicators();
+  }
+}
+
+function startDraftCycle() {
+  draftState.enabled = levelOneConfig.charcoalDrafts;
+  draftState.elapsed = 0;
+  draftState.phase = draftState.enabled ? "warning" : "standby";
+  draftState.zoneIndex = 1;
+  draftState.noticeKey = "";
+  updateDraftIndicator();
+  updateBridgeRule();
+  updateBridgeIndicators();
+}
+
+function stopDraftCycle() {
+  draftState.enabled = false;
+  draftState.phase = "calmed";
+  draftState.noticeKey = "";
+  updateDraftIndicator();
+  updateBridgeRule();
+  updateBridgeIndicators();
+}
+
 function resetMarble(launch) {
   const normal = trackNormalAt(marbleStartX);
   const trackPoint = trackPointAt(marbleStartX);
@@ -172,7 +273,10 @@ function resetMarble(launch) {
   marbleState.falling = false;
   marbleState.bridgeStallTime = 0;
   marbleState.bridgeIndex = 0;
-  if (launch) bridges.forEach((bridge) => { bridge.outcome = "pending"; });
+  if (launch) {
+    bridges.forEach((bridge) => { bridge.outcome = "pending"; });
+    startDraftCycle();
+  }
   bridgeFeedback.dataset.outcome = "ready";
   bridgeResult.textContent = launch
     ? "ROLLING TO BRIDGE A–B"
@@ -183,6 +287,7 @@ function resetMarble(launch) {
 }
 
 function finishBridgeCrossing(success) {
+  stopDraftCycle();
   if (!success && bridges[marbleState.bridgeIndex]) {
     const failedBridge = bridges[marbleState.bridgeIndex];
     failedBridge.outcome = "failed";
@@ -215,7 +320,7 @@ function finishBridgeCrossing(success) {
   runStatus.parentElement.classList.toggle("is-failed", !success);
 }
 
-function resolveTrackCollisions(gaps, delta) {
+function resolveTrackCollisions(gaps, safeGapLimits, delta) {
   const first = Math.max(0, Math.floor((marbleState.x - collisionRadius) / trackSampleSpacing));
   const last = Math.min(trackSamples.length - 2, Math.ceil((marbleState.x + collisionRadius) / trackSampleSpacing));
   let nearestCollision = null;
@@ -223,7 +328,9 @@ function resolveTrackCollisions(gaps, delta) {
   for (let i = first; i <= last; i++) {
     const start = trackSamples[i];
     const end = trackSamples[i + 1];
-    if (gaps.some((gap) => gap.width > maximumSafeGap && start.x < gap.right && end.x > gap.left)) continue;
+    if (gaps.some((gap, index) =>
+      gap.width > safeGapLimits[index] && start.x < gap.right && end.x > gap.left,
+    )) continue;
 
     const segmentX = end.x - start.x;
     const segmentY = end.y - start.y;
@@ -273,6 +380,13 @@ function updateMarblePhysics(delta) {
     const step = Math.min(remaining, 1 / 120);
     remaining -= step;
 
+    if (draftState.enabled && draftState.phase === "active") {
+      const draftBridge = bridges[draftState.zoneIndex];
+      if (Math.abs(marbleState.x - draftBridge.centerX) <= charcoalDraftConfig.zoneHalfWidth) {
+        const draftDirection = draftState.zoneIndex === 0 ? 1 : -1;
+        marbleState.vx += draftDirection * charcoalDraftConfig.windAcceleration * step;
+      }
+    }
     marbleState.vy += 900 * step;
     marbleState.vx *= Math.exp(-.08 * step);
     marbleState.x += marbleState.vx * step;
@@ -285,11 +399,12 @@ function updateMarblePhysics(delta) {
     }
 
     const gaps = bridges.map((bridge) => bridgeGapBounds(bridge));
+    const safeGapLimits = bridges.map((_, index) => bridgeSafeGapLimit(index));
     const bridge = bridges[marbleState.bridgeIndex];
     if (!bridge) continue;
     const gap = gaps[marbleState.bridgeIndex];
-    const safeGap = gaps.find((candidate) =>
-      candidate.width <= maximumSafeGap
+    const safeGap = gaps.find((candidate, index) =>
+      candidate.width <= safeGapLimits[index]
       && marbleState.x >= candidate.left - collisionRadius
       && marbleState.x <= candidate.right + collisionRadius,
     );
@@ -298,7 +413,7 @@ function updateMarblePhysics(delta) {
       marbleState.y = trackPointAt(marbleState.x).y - collisionRadius;
       marbleState.vy = marbleState.vx * slope;
     } else {
-      resolveTrackCollisions(gaps, step);
+      resolveTrackCollisions(gaps, safeGapLimits, step);
     }
 
     if (!marbleState.crossing && marbleState.x + marbleRadius >= gap.left) {
@@ -309,7 +424,7 @@ function updateMarblePhysics(delta) {
 
     const trackTop = trackPointAt(marbleState.x).y - marbleRadius;
     if (marbleState.crossing && marbleState.x > gap.left - marbleRadius) {
-      if (gap.width > maximumSafeGap && marbleState.y > trackTop) finishBridgeCrossing(false);
+      if (gap.width > safeGapLimits[marbleState.bridgeIndex] && marbleState.y > trackTop) finishBridgeCrossing(false);
       if (marbleState.status === "rolling") {
         marbleState.bridgeStallTime = Math.abs(marbleState.vx) < 30 ? marbleState.bridgeStallTime + step : 0;
         if (marbleState.bridgeStallTime > .35) finishBridgeCrossing(false);
@@ -317,7 +432,7 @@ function updateMarblePhysics(delta) {
     }
 
     if (marbleState.status === "rolling" && marbleState.crossing && marbleState.x > gap.right + marbleRadius) {
-      if (gap.width > maximumSafeGap) {
+      if (gap.width > safeGapLimits[marbleState.bridgeIndex]) {
         finishBridgeCrossing(false);
       } else {
         bridge.outcome = "success";
@@ -635,6 +750,36 @@ function drawMicrometer() {
   ctx.restore();
 }
 
+function drawDraftZone(time) {
+  if (!draftState.enabled || !["warning", "active"].includes(draftState.phase)) return;
+  const bridge = bridges[draftState.zoneIndex];
+  const active = draftState.phase === "active";
+  const left = bridge.centerX - charcoalDraftConfig.zoneHalfWidth;
+  const top = trackYAt(bridge.centerX) - 47;
+  const zoneWidth = charcoalDraftConfig.zoneHalfWidth * 2;
+  const direction = draftState.zoneIndex === 0 ? 1 : -1;
+
+  ctx.save();
+  ctx.globalAlpha = active ? .2 : .1;
+  ctx.fillStyle = active ? "#d84b36" : "#e3ad58";
+  ctx.fillRect(left, top, zoneWidth, 92);
+  ctx.globalAlpha = .8;
+  ctx.strokeStyle = active ? "#f07855" : "#f0c477";
+  ctx.lineWidth = 2;
+  ctx.setLineDash(active ? [] : [8, 7]);
+  ctx.strokeRect(left, top, zoneWidth, 92);
+  ctx.setLineDash([]);
+
+  for (let index = 0; index < 4; index++) {
+    const progress = (time * .00012 + index * .25) % 1;
+    const x = left + (direction > 0 ? progress : 1 - progress) * zoneWidth;
+    const y = trackYAt(x) - 28 + Math.sin(time * .006 + index) * 8;
+    line([[x - direction * 13, y], [x + direction * 11, y]], active ? "#ff956c" : "#f1ce8a", 2);
+    line([[x + direction * 5, y - 5], [x + direction * 11, y], [x + direction * 5, y + 5]], active ? "#ff956c" : "#f1ce8a", 2);
+  }
+  ctx.restore();
+}
+
 function drawTrack() {
   const rail = new Path2D();
   rail.moveTo(0, 610);
@@ -661,6 +806,8 @@ function drawTrack() {
   ctx.strokeStyle = "#5e4b35";
   ctx.lineWidth = 2;
   ctx.stroke(base);
+
+  drawDraftZone(lastFrameTime);
 
   for (let x = 35; x < width; x += 48) {
     const y = trackYAt(x);
@@ -776,6 +923,7 @@ function drawEmbers(time) {
 function drawScene(time) {
   const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, .05) : 0;
   lastFrameTime = time;
+  updateDraftCycle(delta);
   if (gameState.mode === "running") updateMarblePhysics(delta);
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -874,12 +1022,16 @@ function updateBridgeIndicators() {
   bridgeTabs.forEach((tab, index) => {
     const bridge = bridges[index];
     if (!bridge) return;
-    const safe = bridge.ticks / 100 <= levelOneConfig.marbleDiameterMm;
+    const safe = bridge.ticks / 100 <= bridgeSafeGapLimit(index) / pixelsPerMillimeter;
+    const draftActive = draftState.enabled && draftState.phase === "active" && draftState.zoneIndex === index;
+    const draftWarning = draftState.enabled && draftState.phase === "warning" && draftState.zoneIndex === index;
     const state = bridge.outcome === "success"
       ? "passed"
       : bridge.outcome === "failed"
         ? "failed"
-        : safe ? "ready" : "adjust";
+        : draftActive
+          ? safe ? "draft" : "unsafe"
+          : draftWarning ? "warning" : safe ? "ready" : "adjust";
     tab.dataset.state = state;
     tab.classList.toggle("is-selected", index === gameState.selectedBridgeIndex);
     tab.setAttribute("aria-pressed", String(index === gameState.selectedBridgeIndex));
@@ -888,7 +1040,13 @@ function updateBridgeIndicators() {
       ? "PASSED"
       : state === "failed"
         ? "FAILED"
-        : safe ? "READY" : "ADJUST GAP";
+        : state === "unsafe"
+          ? "UNSAFE NOW"
+          : state === "draft"
+            ? "DRAFT ACTIVE"
+            : state === "warning"
+              ? "DRAFT SOON"
+              : safe ? "READY" : "ADJUST GAP";
   });
 }
 
@@ -913,10 +1071,12 @@ function updateMicrometer() {
   calibrationLabel.textContent = atZero ? "ZERO SET" : atLimit ? "MAX RANGE" : "IN RANGE";
   levelLabel.textContent = `LEVEL ${String(levelOneConfig.number).padStart(2, "0")}`;
   scoreOutput.textContent = String(gameState.score).padStart(3, "0");
-  bridgeRule.textContent = `${levelOneConfig.charcoalDrafts ? "DRAFTS ACTIVE" : "DRAFTS OFF"} · GEARS LINKED · SAFE GAP ≤ ${levelOneConfig.marbleDiameterMm.toFixed(2)} MM`;
+  updateBridgeRule();
   updateBridgeIndicators();
   if (gameState.mode === "calibrating") {
-    const uncalibrated = bridges.find((candidate) => candidate.ticks / 100 > levelOneConfig.marbleDiameterMm);
+    const uncalibrated = bridges.find((candidate, index) =>
+      candidate.ticks / 100 > bridgeSafeGapLimit(index) / pixelsPerMillimeter,
+    );
     bridgeFeedback.dataset.outcome = uncalibrated ? "warning" : "ready";
     bridgeResult.textContent = uncalibrated
       ? uncalibrated === bridge

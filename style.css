@@ -189,6 +189,14 @@ button, a { font: inherit; }
 .game-card.is-engaged .micrometer-controls { opacity: 1; visibility: visible; transform: none; }
 .instrument-heading, .bridge-label { display: flex; align-items: center; justify-content: space-between; }
 .instrument-heading .eyebrow { font-size: 8px; }
+.draft-indicator { display: flex; min-height: 21px; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 7px; overflow: hidden; border: 1px solid #8d70475c; background: #201912d9; color: #bdc29a; font: 7px var(--mono); letter-spacing: .06em; }
+.draft-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-glyph { color: #b9c59a; font-size: 12px; line-height: 1; animation: draft-gust 1.1s ease-in-out infinite; }
+.draft-indicator[data-state="warning"] { border-color: #e0ae5d; background: #49341eeb; color: #f3c975; animation: draft-warning-pulse .8s ease-in-out infinite alternate; }
+.draft-indicator[data-state="warning"] .draft-glyph { color: #ffd17a; }
+.draft-indicator[data-state="active"] { border-color: #df694c; background: #4a241ceb; color: #ffad84; box-shadow: 0 0 10px #e45b342b; }
+.draft-indicator[data-state="active"] .draft-glyph { color: #ff8a62; animation-duration: .45s; }
+.draft-indicator[data-state="calm"], .draft-indicator[data-state="calmed"] { border-color: #78916b88; color: #bfd0a5; }
 .bridge-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
 .bridge-tab { min-width: 0; padding: 6px 7px 5px; border: 1px solid #80654488; background: #201912d9; color: #c7b393; cursor: pointer; text-align: left; font: 7px var(--mono); letter-spacing: .04em; transition: border-color .15s, background .15s; }
 .bridge-tab:hover { border-color: #d3a969; background: #38291c; }
@@ -198,6 +206,8 @@ button, a { font: inherit; }
 .bridge-tab-heading output { color: #f1d39d; font-size: 8px; }
 .bridge-tab-state { display: block; margin-top: 3px; color: #b89b70; font-size: 6px; letter-spacing: .08em; }
 .bridge-tab[data-state="ready"] .bridge-tab-state { color: #aeca93; }
+.bridge-tab[data-state="warning"] .bridge-tab-state, .bridge-tab[data-state="draft"] .bridge-tab-state { color: #f2c16e; }
+.bridge-tab[data-state="unsafe"] .bridge-tab-state { color: #f18e6c; }
 .bridge-tab[data-state="passed"] .bridge-tab-state { color: #b8d79b; }
 .bridge-tab[data-state="failed"] .bridge-tab-state { color: #ee9878; }
 .calibration-indicator { display: inline-flex; align-items: center; gap: 5px; color: #d4c192; font-size: 7px; letter-spacing: .08em; }
@@ -296,6 +306,15 @@ button, a { font: inherit; }
 .footer-separator { margin: 0 4px; color: #665844; }
 .version { color: #c6a879; }
 
+@keyframes draft-gust {
+  0%, 100% { transform: translateX(-2px); opacity: .65; }
+  50% { transform: translateX(2px); opacity: 1; }
+}
+@keyframes draft-warning-pulse {
+  from { box-shadow: 0 0 0 #e6a44b00; }
+  to { box-shadow: 0 0 10px #e6a44b3d; }
+}
+
 @media (min-height: 850px) {
   .game-shell { padding-top: 40px; }
   .topbar { margin-bottom: 24px; }
@@ -329,5 +348,5 @@ button, a { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
-  .scene-vignette::after { animation: none; }
+  .scene-vignette::after, .draft-glyph, .draft-indicator { animation: none; }
 }

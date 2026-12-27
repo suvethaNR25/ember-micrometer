@@ -200,6 +200,10 @@ button, a { font: inherit; }
 .game-card.is-engaged .micrometer-controls { opacity: 1; visibility: visible; transform: none; }
 .instrument-heading, .bridge-label { display: flex; align-items: center; justify-content: space-between; }
 .instrument-heading .eyebrow { font-size: 8px; }
+.calibration-budget { display: flex; justify-content: space-between; margin-top: 5px; color: #ae9b7c; font-size: 7px; letter-spacing: .08em; }
+.calibration-budget output { color: #d3c093; }
+.calibration-budget[data-state="low"] output { color: #efb466; }
+.calibration-budget[data-state="empty"] output { color: #ee9878; }
 .draft-indicator { display: flex; min-height: 21px; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 7px; overflow: hidden; border: 1px solid #8d70475c; background: #201912d9; color: #bdc29a; font: 7px var(--mono); letter-spacing: .06em; }
 .draft-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draft-glyph { color: #b9c59a; font-size: 12px; line-height: 1; animation: draft-gust 1.1s ease-in-out infinite; }

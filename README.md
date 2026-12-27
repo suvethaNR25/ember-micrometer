@@ -15,8 +15,14 @@ bridges with the micrometer, then roll the marble across both gaps.
   linked ring target, so a shift can invalidate the previous calibration;
   flashing indicators mark the rings that need realignment. Positions lock
   while the marble rolls and resume shifting between attempts.
-- Charcoal drafts cycle through warning, active, and calm phases. During an
-  active draft, the targeted bridge has a stricter safe-gap limit.
+- Charcoal drafts cycle through timed warning, active, and calm phases.
+  Countdown indicators show when the draft will change; an active draft
+  applies a stricter safe-gap limit to its targeted bridge.
+- Moving forge rams sweep across the track and can knock the marble off course.
+- Each level gives a limited number of calibration chances (three in Levels 1
+  and 2, two in Level 3); a chance is used each time the marble is released.
+- Difficulty rises across the levels with faster marbles, narrower safe gaps,
+  larger bridge shifts, and increasingly complex gear ratios and connections.
 - Level 3 expands the course to four micrometer nodes (A-D), three narrow
   bridges, and a visible three-gear train.
 - Clear every bridge with the rolling marble to complete the level. Each level

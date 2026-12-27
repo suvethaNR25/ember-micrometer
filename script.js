@@ -10,6 +10,8 @@ const bridgePosition = document.querySelector("#bridge-position");
 const bridgeReading = document.querySelector("#bridge-reading");
 const calibrationIndicator = document.querySelector("#calibration-indicator");
 const calibrationLabel = document.querySelector("#calibration-label");
+const calibrationChances = document.querySelector("#calibration-chances");
+const calibrationBudget = document.querySelector(".calibration-budget");
 const bridgeFeedback = document.querySelector("#bridge-feedback");
 const bridgeResult = document.querySelector("#bridge-result");
 const bridgeRule = document.querySelector(".bridge-rule");
@@ -45,6 +47,7 @@ const levelConfigs = {
   1: {
     number: 1,
     bridgeCount: 2,
+    calibrationAttempts: 3,
     bridgePositionPeriodSeconds: 12,
     alignmentTargetsTicks: [[260, 222], [240, 196], [220, 171]],
     marbleDiameterMm: 3.4,
@@ -52,6 +55,10 @@ const levelConfigs = {
     completionScore: 100,
     marbleSpeed: 245,
     bridgeMotionAmplitude: 14,
+    gearTeeth: [14, 11, 10],
+    movingObstacles: [
+      { x: 592, horizontalAmplitude: 23, verticalAmplitude: 32, periodSeconds: 2.8, phase: .3 },
+    ],
     collisionRestitution: .04,
     rollingFriction: 14,
     charcoalDrafts: true,
@@ -68,13 +75,19 @@ const levelConfigs = {
   2: {
     number: 2,
     bridgeCount: 2,
+    calibrationAttempts: 3,
     bridgePositionPeriodSeconds: 10,
-    alignmentTargetsTicks: [[230, 184], [220, 171], [210, 158]],
+    alignmentTargetsTicks: [[230, 173], [220, 160], [210, 147]],
     marbleDiameterMm: 3.4,
     safeGapMm: 2.9,
     completionScore: 150,
     marbleSpeed: 315,
     bridgeMotionAmplitude: 26,
+    gearTeeth: [16, 12, 9],
+    movingObstacles: [
+      { x: 592, horizontalAmplitude: 28, verticalAmplitude: 36, periodSeconds: 2.5, phase: .2 },
+      { x: 855, horizontalAmplitude: 34, verticalAmplitude: 40, periodSeconds: 2.1, phase: 2.1 },
+    ],
     collisionRestitution: .08,
     rollingFriction: 11,
     charcoalDrafts: true,
@@ -91,14 +104,21 @@ const levelConfigs = {
   3: {
     number: 3,
     bridgeCount: 3,
+    calibrationAttempts: 2,
     initialBridgeTicks: [30, 330, 30],
     bridgePositionPeriodSeconds: 8,
-    alignmentTargetsTicks: [[180, 180, 180], [190, 170, 190], [200, 160, 200]],
+    alignmentTargetsTicks: [[120, 192, 230], [129, 178, 250], [111, 205, 210]],
     marbleDiameterMm: 3.4,
     safeGapMm: 2.6,
     completionScore: 200,
     marbleSpeed: 360,
     bridgeMotionAmplitude: 34,
+    gearTeeth: [20, 13, 9],
+    movingObstacles: [
+      { x: 590, horizontalAmplitude: 31, verticalAmplitude: 38, periodSeconds: 2.2, phase: .5 },
+      { x: 855, horizontalAmplitude: 36, verticalAmplitude: 42, periodSeconds: 1.9, phase: 2.3 },
+      { x: 1070, horizontalAmplitude: 39, verticalAmplitude: 46, periodSeconds: 1.7, phase: 4.1 },
+    ],
     collisionRestitution: .12,
     rollingFriction: 9,
     charcoalDrafts: true,
@@ -159,16 +179,19 @@ const draftState = {
   enabled: false,
   elapsed: 0,
   phase: "standby",
+  phaseRemaining: 0,
   zoneIndex: 1,
   noticeKey: "",
 };
 
 let pixelRatio = 1;
 let lastFrameTime = 0;
+let hazardElapsed = 0;
 let sceneScale = 1;
 let sceneOffsetX = 0;
 let sceneOffsetY = 0;
 let bridgePositionSignature = "";
+let calibrationAttemptsRemaining = levelConfigs[1].calibrationAttempts;
 const gameState = {
   mode: "idle",
   currentLevel: 1,
@@ -268,11 +291,19 @@ function allBridgesAligned() {
 }
 
 function canAdjustBridgeGaps() {
-  return gameState.mode !== "running" || marbleState.status !== "rolling";
+  return (gameState.mode !== "running" || marbleState.status !== "rolling")
+    && calibrationAttemptsRemaining > 0;
 }
 
 function gearDirection(index) {
   return activeLevelConfig.number === 3 && index % 2 === 1 ? -1 : 1;
+}
+
+function movingObstaclePosition(obstacle) {
+  const phase = hazardElapsed * Math.PI * 2 / obstacle.periodSeconds + obstacle.phase;
+  const x = obstacle.x + Math.sin(phase) * obstacle.horizontalAmplitude;
+  const y = trackYAt(x) - 45 + Math.cos(phase) * obstacle.verticalAmplitude;
+  return { x, y };
 }
 
 function bridgePositionPhase() {
@@ -335,12 +366,12 @@ function updateDraftIndicator() {
   if (draftState.phase === "standby") {
     draftIndicatorText.textContent = "DRAFTS READY · ROLL TO START";
   } else if (draftState.phase === "warning") {
-    draftIndicatorText.textContent = `DRAFT WARNING · BRIDGE ${bridge.leftNode}–${bridge.rightNode}`;
+    draftIndicatorText.textContent = `DRAFT WARNING · ${bridge.leftNode}–${bridge.rightNode} · ${draftState.phaseRemaining.toFixed(1)}S`;
   } else if (draftState.phase === "active") {
-    draftIndicatorText.textContent = `DRAFT ACTIVE · BRIDGE ${bridge.leftNode}–${bridge.rightNode}`;
+    draftIndicatorText.textContent = `DRAFT ACTIVE · ${bridge.leftNode}–${bridge.rightNode} · ${draftState.phaseRemaining.toFixed(1)}S`;
   } else if (draftState.phase === "calm") {
     const nextBridge = currentBridges[(draftState.zoneIndex + 1) % currentBridges.length];
-    draftIndicatorText.textContent = `DRAFTS CLEAR · NEXT ${nextBridge.leftNode}–${nextBridge.rightNode}`;
+    draftIndicatorText.textContent = `DRAFTS CLEAR · NEXT ${nextBridge.leftNode}–${nextBridge.rightNode} · ${draftState.phaseRemaining.toFixed(1)}S`;
   } else {
     draftIndicatorText.textContent = "DRAFTS CALMED";
   }
@@ -356,13 +387,15 @@ function updateBridgeRule() {
     const bridge = activeBridges()[draftState.zoneIndex];
     bridgeRule.textContent = `DRAFT WARNING · ${bridge.leftNode}–${bridge.rightNode} SOON · LIMIT ≤ ${charcoalDraftConfig.unsafeGapMm.toFixed(2)} MM`;
   } else {
-    const networkLabel = activeBridgeCount() === 3 ? "3-RING GEAR NETWORK" : "GEARS LINKED";
+    const networkLabel = activeBridgeCount() === 3
+      ? "3-RING GEAR NETWORK"
+      : activeLevelConfig.number === 2 ? "RATIO GEAR TRAIN" : "GEARS LINKED";
     bridgeRule.textContent = `${activeLevelConfig.charcoalDrafts ? "DRAFTS ON" : "DRAFTS OFF"} · ${networkLabel} · SHIFT ${activeLevelConfig.bridgePositionPeriodSeconds}S · ALIGN P${bridgePositionIndex() + 1}`;
   }
 }
 
 function updateDraftCycle(delta) {
-  if (!draftState.enabled || gameState.mode === "idle") return;
+  if (!draftState.enabled || gameState.mode === "idle" || gameState.mode === "paused") return;
   draftState.elapsed += delta;
   const cycleDuration = charcoalDraftConfig.warningSeconds
     + charcoalDraftConfig.activeSeconds
@@ -375,8 +408,13 @@ function updateDraftCycle(delta) {
     : cycleTime < charcoalDraftConfig.warningSeconds + charcoalDraftConfig.activeSeconds
       ? "active"
       : "calm";
+  draftState.phaseRemaining = draftState.phase === "warning"
+    ? charcoalDraftConfig.warningSeconds - cycleTime
+    : draftState.phase === "active"
+      ? charcoalDraftConfig.warningSeconds + charcoalDraftConfig.activeSeconds - cycleTime
+      : cycleDuration - cycleTime;
 
-  const noticeKey = `${draftState.phase}:${draftState.zoneIndex}`;
+  const noticeKey = `${draftState.phase}:${draftState.zoneIndex}:${Math.ceil(draftState.phaseRemaining * 10)}`;
   if (noticeKey !== draftState.noticeKey) {
     draftState.noticeKey = noticeKey;
     updateDraftIndicator();
@@ -389,6 +427,7 @@ function startDraftCycle() {
   draftState.enabled = activeLevelConfig.charcoalDrafts;
   draftState.elapsed = 0;
   draftState.phase = draftState.enabled ? "warning" : "standby";
+  draftState.phaseRemaining = charcoalDraftConfig.warningSeconds;
   draftState.zoneIndex = activeLevelConfig.firstDraftZone;
   draftState.noticeKey = "";
   updateDraftIndicator();
@@ -399,6 +438,7 @@ function startDraftCycle() {
 function stopDraftCycle() {
   draftState.enabled = false;
   draftState.phase = "calmed";
+  draftState.phaseRemaining = 0;
   draftState.noticeKey = "";
   updateDraftIndicator();
   updateBridgeRule();
@@ -406,6 +446,11 @@ function stopDraftCycle() {
 }
 
 function resetMarble(launch, useCheckpoint = false) {
+  if (launch) {
+    if (calibrationAttemptsRemaining <= 0) return false;
+    calibrationAttemptsRemaining--;
+    updateCalibrationBudget();
+  }
   const checkpoint = launch && useCheckpoint ? gameState.checkpoint : null;
   const startX = checkpoint ? checkpoint.x : marbleStartX;
   const normal = trackNormalAt(startX);
@@ -435,9 +480,10 @@ function resetMarble(launch, useCheckpoint = false) {
   releaseButton.hidden = !(!launch && gameState.mode === "calibrating");
   retryButton.hidden = true;
   updateBridgeIndicators();
+  return true;
 }
 
-function finishBridgeCrossing(success) {
+function finishBridgeCrossing(success, failureReason = "") {
   stopDraftCycle();
   if (!success && activeBridges()[marbleState.bridgeIndex]) {
     const failedBridge = activeBridges()[marbleState.bridgeIndex];
@@ -465,12 +511,16 @@ function finishBridgeCrossing(success) {
     advanceLevelButton.hidden = !hasNextLevel;
     if (hasNextLevel) advanceLevelButton.textContent = `UNLOCK LEVEL ${gameState.currentLevel + 1}`;
   } else {
-    bridgeResult.textContent = `BRIDGE ${activeBridges()[marbleState.bridgeIndex].leftNode}–${activeBridges()[marbleState.bridgeIndex].rightNode} FAILED`;
-    objectiveName.textContent = gameState.checkpoint
-      ? `Checkpoint ${gameState.checkpoint.nodeId} saved · retry from here`
-      : `Bridge ${activeBridges()[marbleState.bridgeIndex].leftNode}–${activeBridges()[marbleState.bridgeIndex].rightNode} failed · retry`;
+    bridgeResult.textContent = failureReason || `BRIDGE ${activeBridges()[marbleState.bridgeIndex].leftNode}–${activeBridges()[marbleState.bridgeIndex].rightNode} FAILED`;
+    objectiveName.textContent = calibrationAttemptsRemaining <= 0
+      ? "Calibration chances exhausted"
+      : gameState.checkpoint
+        ? `Checkpoint ${gameState.checkpoint.nodeId} saved · retry from here`
+        : `Bridge ${activeBridges()[marbleState.bridgeIndex].leftNode}–${activeBridges()[marbleState.bridgeIndex].rightNode} failed · retry`;
     retryButton.hidden = false;
-    retryButton.textContent = gameState.checkpoint ? `RETRY FROM ${gameState.checkpoint.nodeId}` : "ROLL AGAIN";
+    retryButton.textContent = calibrationAttemptsRemaining > 0
+      ? gameState.checkpoint ? `RETRY FROM ${gameState.checkpoint.nodeId}` : "ROLL AGAIN"
+      : "NO CALIBRATIONS LEFT";
     advanceLevelButton.hidden = true;
   }
   runStatus.textContent = success
@@ -479,7 +529,10 @@ function finishBridgeCrossing(success) {
   runStatus.parentElement.classList.remove("is-active");
   runStatus.parentElement.classList.toggle("is-success", success);
   runStatus.parentElement.classList.toggle("is-failed", !success);
-  if (!success) updateMicrometer();
+  if (!success) {
+    updateMicrometer();
+    if (failureReason) bridgeResult.textContent = failureReason;
+  }
   updateCalibrationControls();
 }
 
@@ -562,6 +615,15 @@ function updateMarblePhysics(delta) {
       continue;
     }
 
+    const struckObstacle = activeLevelConfig.movingObstacles.find((obstacle) => {
+      const position = movingObstaclePosition(obstacle);
+      return Math.hypot(marbleState.x - position.x, marbleState.y - position.y) <= marbleRadius + 15;
+    });
+    if (struckObstacle) {
+      finishBridgeCrossing(false, "STRUCK BY A MOVING FORGE HAZARD");
+      continue;
+    }
+
     const currentBridges = activeBridges();
     const gaps = currentBridges.map((bridge) => bridgeGapBounds(bridge));
     const safeGapLimits = currentBridges.map((_, index) => bridgeSafeGapLimit(index));
@@ -636,6 +698,41 @@ function updateMarblePhysics(delta) {
 
     if (marbleState.status === "rolling" && marbleState.y > height + marbleRadius) finishBridgeCrossing(false);
   }
+}
+
+function drawMovingObstacles() {
+  if (gameState.mode === "idle") return;
+  activeLevelConfig.movingObstacles.forEach((obstacle, index) => {
+    const { x, y } = movingObstaclePosition(obstacle);
+    const phase = hazardElapsed * Math.PI * 2 / obstacle.periodSeconds + obstacle.phase;
+    const warning = gameState.mode === "running";
+    ctx.save();
+    ctx.globalAlpha = warning ? .95 : .72;
+    ctx.strokeStyle = warning ? "#f07855" : "#c39c66";
+    ctx.fillStyle = "#493726";
+    ctx.lineWidth = 4;
+    line([[x, y - 62], [x, y - 17]], "#8f704d", 3);
+    ctx.translate(x, y);
+    ctx.rotate(Math.sin(phase) * .12);
+    ctx.fillRect(-17, -13, 34, 25);
+    ctx.strokeRect(-17, -13, 34, 25);
+    ctx.fillStyle = warning ? "#e86c4e" : "#d0a467";
+    ctx.fillRect(-11, -7, 22, 5);
+    ctx.fillStyle = "#221912";
+    ctx.fillRect(-12, 9, 24, 5);
+    ctx.restore();
+
+    if (warning) {
+      ctx.save();
+      ctx.globalAlpha = .25 + (Math.sin(lastFrameTime * .012 + index) + 1) * .12;
+      ctx.strokeStyle = "#f07855";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, trackYAt(x) - 9, 25, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
 }
 
 function polygon(points, fill, stroke, lineWidth = 1) {
@@ -870,7 +967,7 @@ function drawFurnace(time) {
 function drawGear(gear, index, time) {
   const driver = gears[0];
   const phase = gearTrain.phase + time * gearTrain.idleSpeed;
-  const direction = gameState.currentLevel === 3
+  const direction = activeLevelConfig.number === 3
     ? gearDirection(index)
     : index === gearTrain.idlerIndex ? -1 : 1;
   const angle = direction * phase * driver.teeth / gear.teeth;
@@ -1185,6 +1282,8 @@ function drawTrack() {
     drawBridgeAlignmentIndicator(bridge, bridgeIndex, lastFrameTime);
   });
 
+  drawMovingObstacles();
+
   for (const node of micrometerNodes.slice(0, activeBridgeCount() + 1)) {
     const { x, id: label } = node;
     const bridgeY = trackYAt(x);
@@ -1269,6 +1368,7 @@ function drawEmbers(time) {
 function drawScene(time) {
   const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, .05) : 0;
   lastFrameTime = time;
+  if (gameState.mode !== "idle" && gameState.mode !== "paused") hazardElapsed += delta;
   updateDraftCycle(delta);
   if (gameState.mode === "calibrating"
     || gameState.mode === "running" && marbleState.status !== "rolling" && marbleState.status !== "success") {
@@ -1386,10 +1486,14 @@ function startLevel(number) {
     ? "Choose one of three gear-linked bridges to calibrate; turning any bridge changes all three readings"
     : "Choose a gear-linked bridge to calibrate; turning either bridge changes both readings");
   gears.forEach((gear, index) => Object.assign(gear, number === 3 ? levelThreeGearLayout[index] : standardGearLayout[index]));
+  gears.forEach((gear, index) => { gear.teeth = activeLevelConfig.gearTeeth[index]; });
   gameState.checkpoint = null;
   gameState.motionElapsed = 0;
+  hazardElapsed = 0;
   gameState.selectedBridgeIndex = 0;
   maximumSafeGap = activeLevelConfig.safeGapMm * pixelsPerMillimeter;
+  calibrationAttemptsRemaining = activeLevelConfig.calibrationAttempts;
+  updateCalibrationBudget();
   charcoalDraftConfig = activeLevelConfig.drafts;
   draftState.enabled = false;
   draftState.elapsed = 0;
@@ -1461,8 +1565,21 @@ function updateCalibrationControls() {
   });
   thimbleButtons.forEach((button) => { button.disabled = !canAdjust; });
   bridgePosition.disabled = !canAdjust;
-  releaseButton.disabled = gameState.mode === "calibrating" && !allBridgesAligned();
-  retryButton.disabled = marbleState.status === "failed" && !allBridgesAligned();
+  releaseButton.disabled = gameState.mode === "calibrating"
+    && (!allBridgesAligned() || calibrationAttemptsRemaining <= 0);
+  retryButton.disabled = marbleState.status === "failed"
+    && (!allBridgesAligned() || calibrationAttemptsRemaining <= 0);
+}
+
+function updateCalibrationBudget() {
+  calibrationChances.textContent = `${calibrationAttemptsRemaining} / ${activeLevelConfig.calibrationAttempts}`;
+  calibrationBudget.dataset.state = calibrationAttemptsRemaining === 0
+    ? "empty"
+    : calibrationAttemptsRemaining === 1 ? "low" : "ready";
+  calibrationBudget.setAttribute(
+    "aria-label",
+    `${calibrationAttemptsRemaining} of ${activeLevelConfig.calibrationAttempts} calibration chances remaining`,
+  );
 }
 
 function updateMicrometer() {
@@ -1596,7 +1713,7 @@ releaseButton.addEventListener("click", () => {
     updateMicrometer();
     return;
   }
-  resetMarble(true);
+  if (!resetMarble(true)) return;
   setGameMode("running");
   objectiveName.textContent = `Cross ${activeBridgeCount() === 3 ? "all three" : "both"} calibrated bridges`;
   canvas.focus();
@@ -1606,7 +1723,7 @@ retryButton.addEventListener("click", () => {
     updateMicrometer();
     return;
   }
-  resetMarble(true, Boolean(gameState.checkpoint));
+  if (!resetMarble(true, Boolean(gameState.checkpoint))) return;
   setGameMode("running");
 });
 advanceLevelButton.addEventListener("click", () => {

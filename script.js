@@ -148,6 +148,7 @@ const levelConfigs = {
     marbleSpeed: 405,
     bridgeMotionAmplitude: 43,
     gearTeeth: [20, 16, 12, 9],
+    bridgePositionOffsets: [0, 1, 2, 1],
     movingObstacles: [
       { x: 575, horizontalAmplitude: 32, verticalAmplitude: 39, periodSeconds: 2, phase: .4 },
       { x: 845, horizontalAmplitude: 37, verticalAmplitude: 43, periodSeconds: 1.8, phase: 1.9 },
@@ -218,6 +219,11 @@ const levelFourGearLayout = [
   { x: 1198, y: 350, radius: 47, teeth: 12 },
   { x: 1292, y: 350, radius: 47, teeth: 9 },
 ];
+const auxiliaryGears = [
+  { x: 716, y: 295, radius: 36, teeth: 14 },
+  { x: 788, y: 295, radius: 36, teeth: 11 },
+  { x: 860, y: 295, radius: 36, teeth: 8 },
+];
 const gearTrain = {
   idlerIndex: 2,
   phase: 0,
@@ -278,13 +284,17 @@ function rebuildTrackSamples() {
     return { x, y: trackYAt(x) };
   });
 }
-let embers = Array.from({ length: 34 }, (_, i) => ({
-  x: 590 + Math.random() * 335,
-  y: 455 + Math.random() * 270,
-  rise: 0.25 + Math.random() * 1.15,
-  phase: Math.random() * Math.PI * 2,
-  size: 1 + Math.random() * 2.2,
-}));
+let embers = Array.from({ length: 72 }, (_, i) => {
+  const charcoal = i % 3 === 0;
+  return {
+    x: 590 + Math.random() * 335,
+    y: 455 + Math.random() * 270,
+    rise: 0.25 + Math.random() * 1.15,
+    phase: Math.random() * Math.PI * 2,
+    size: charcoal ? 2.2 + Math.random() * 1.8 : 1 + Math.random() * 2.2,
+    charcoal,
+  };
+});
 
 function cubicValue(start, control1, control2, end, t) {
   const inverse = 1 - t;
@@ -384,10 +394,15 @@ function bridgeGapBounds(bridge = bridges[gameState.selectedBridgeIndex]) {
   const gapWidth = (bridge.ticks / 100) * pixelsPerMillimeter;
   const phase = bridgePositionPhase();
   const offsets = [0, -activeLevelConfig.bridgeMotionAmplitude, activeLevelConfig.bridgeMotionAmplitude];
-  const next = (phase.current + 1) % offsets.length;
+  const bridgeIndex = bridges.indexOf(bridge);
+  const positionOffset = activeLevelConfig.bridgePositionOffsets
+    ? activeLevelConfig.bridgePositionOffsets[bridgeIndex]
+    : 0;
+  const currentPosition = (phase.current + positionOffset) % offsets.length;
+  const next = (currentPosition + 1) % offsets.length;
   const transition = Math.max(0, Math.min(1, (phase.progress - .8) / .2));
   const easedTransition = transition * transition * (3 - 2 * transition);
-  const offset = offsets[phase.current] + (offsets[next] - offsets[phase.current]) * easedTransition;
+  const offset = offsets[currentPosition] + (offsets[next] - offsets[currentPosition]) * easedTransition;
   const centerX = bridge.centerX + offset;
   return {
     width: gapWidth,
@@ -881,6 +896,30 @@ function drawBrickwork() {
   ctx.fillRect(180, 110, 1000, 620);
 }
 
+function drawWorkshopLighting(time) {
+  const seconds = time / 1000;
+  const pulse = .5 + Math.sin(seconds * 3.1) * .32 + Math.sin(seconds * 6.7 + .8) * .18;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+
+  const furnaceLight = ctx.createRadialGradient(520, 488, 28, 520, 488, 430);
+  furnaceLight.addColorStop(0, `rgba(255, 131, 45, ${.22 + pulse * .12})`);
+  furnaceLight.addColorStop(.48, "rgba(204, 74, 30, .09)");
+  furnaceLight.addColorStop(1, "rgba(204, 74, 30, 0)");
+  ctx.fillStyle = furnaceLight;
+  ctx.fillRect(100, 100, 940, 710);
+
+  if (gameState.currentLevel >= 4) {
+    const gearLight = ctx.createRadialGradient(1110, 337, 20, 1110, 337, 380);
+    gearLight.addColorStop(0, `rgba(255, 188, 95, ${.12 + pulse * .08})`);
+    gearLight.addColorStop(.55, "rgba(191, 105, 48, .07)");
+    gearLight.addColorStop(1, "rgba(191, 105, 48, 0)");
+    ctx.fillStyle = gearLight;
+    ctx.fillRect(720, 100, 720, 560);
+  }
+  ctx.restore();
+}
+
 function drawAdvancedCourseAmbience(time) {
   if (gameState.currentLevel < 3) return;
   ctx.save();
@@ -936,9 +975,12 @@ function drawAdvancedCourseAmbience(time) {
 }
 
 function drawFurnace(time) {
+  const seconds = time / 1000;
+  const heatPulse = .5 + Math.sin(seconds * 3.4) * .32 + Math.sin(seconds * 7.2 + .9) * .18;
+  const advancedFurnace = gameState.currentLevel >= 3;
   ctx.save();
   ctx.shadowColor = "#ed772b80";
-  ctx.shadowBlur = (gameState.currentLevel >= 3 ? 48 : 35) + Math.sin(time * 2) * 6;
+  ctx.shadowBlur = (advancedFurnace ? 50 : 35) + heatPulse * (gameState.currentLevel >= 4 ? 44 : 18);
   ctx.fillStyle = "#21150f";
   ctx.beginPath();
   ctx.moveTo(395, 570);
@@ -965,7 +1007,7 @@ function drawFurnace(time) {
 
   if (gameState.currentLevel >= 3) {
     ctx.save();
-    ctx.globalAlpha = .14 + (Math.sin(time * .008) + 1) * .07;
+    ctx.globalAlpha = .12 + heatPulse * .19;
     ctx.strokeStyle = "#ffb650";
     ctx.lineWidth = 8;
     ctx.beginPath();
@@ -974,7 +1016,7 @@ function drawFurnace(time) {
     ctx.restore();
   }
 
-  const fire = ctx.createRadialGradient(520, 494, 10, 520, 494, 120);
+  const fire = ctx.createRadialGradient(520, 494, 8, 520, 494, 112 + heatPulse * 24);
   fire.addColorStop(0, "#fff1aa");
   fire.addColorStop(.22, "#ffb650");
   fire.addColorStop(.58, "#f05a26");
@@ -986,20 +1028,22 @@ function drawFurnace(time) {
 
   ctx.save();
   ctx.globalCompositeOperation = "screen";
-  const flameCount = gameState.currentLevel >= 3 ? 7 : 5;
+  const flameCount = gameState.currentLevel >= 4 ? 9 : advancedFurnace ? 7 : 5;
   for (let i = 0; i < flameCount; i++) {
-    const sway = Math.sin(time * 1.8 + i * 1.4) * (gameState.currentLevel >= 3 ? 22 : 15);
-    const x = 426 + i * (gameState.currentLevel >= 3 ? 32 : 43);
-    const top = 402 + (i % 2) * 29 - Math.sin(time * 2.3 + i) * (gameState.currentLevel >= 3 ? 22 : 13);
+    const sway = Math.sin(seconds * 3.6 + i * 1.4) * (gameState.currentLevel >= 4 ? 30 : advancedFurnace ? 22 : 15);
+    const x = 426 + i * (gameState.currentLevel >= 4 ? 25 : advancedFurnace ? 32 : 43);
+    const top = 398 + (i % 2) * 26 - Math.sin(seconds * 4.6 + i * 1.3) * (gameState.currentLevel >= 4 ? 26 : advancedFurnace ? 20 : 13);
     const flame = ctx.createLinearGradient(x, 548, x, top);
     flame.addColorStop(0, "#ffd36a");
     flame.addColorStop(.55, "#ff7830");
     flame.addColorStop(1, "#ed4324");
     ctx.fillStyle = flame;
+    ctx.shadowColor = "#ff7c32";
+    ctx.shadowBlur = gameState.currentLevel >= 4 ? 16 + heatPulse * 22 : 10;
     ctx.beginPath();
     ctx.moveTo(x - 23, 553);
-    ctx.quadraticCurveTo(x - 33 + sway, 490, x + sway, top);
-    ctx.quadraticCurveTo(x + 32 - sway, 489, x + 24, 553);
+    ctx.quadraticCurveTo(x - 33 + sway, 490 - heatPulse * 12, x + sway, top);
+    ctx.quadraticCurveTo(x + 32 - sway, 489 - heatPulse * 9, x + 24, 553);
     ctx.closePath();
     ctx.fill();
   }
@@ -1034,18 +1078,19 @@ function drawFurnace(time) {
     ctx.strokeStyle = `rgba(238, 165, 81, ${.18 - i * .022})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(522, 493, 100 + i * 8 + Math.sin(time * 2 + i) * 2, 62 + i * 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(522, 493, 100 + i * 8 + Math.sin(seconds * 3.8 + i) * 3, 62 + i * 5, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
 
-function drawGear(gear, index, time) {
-  const driver = gears[0];
-  const phase = gearTrain.phase + time * gearTrain.idleSpeed;
-  const direction = activeLevelConfig.number >= 3
-    ? gearDirection(index)
-    : index === gearTrain.idlerIndex ? -1 : 1;
-  const angle = direction * phase * driver.teeth / gear.teeth;
+function drawGear(gear, index, time, gearSystem = gears, phase = gearTrain.phase, speed = gearTrain.idleSpeed) {
+  const driver = gearSystem[0];
+  const direction = gearSystem === gears
+    ? activeLevelConfig.number >= 3
+      ? gearDirection(index)
+      : index === gearTrain.idlerIndex ? -1 : 1
+    : index % 2 === 1 ? -1 : 1;
+  const angle = direction * (phase + time * speed) * driver.teeth / gear.teeth;
   ctx.save();
   ctx.translate(gear.x, gear.y);
   ctx.rotate(angle);
@@ -1084,6 +1129,37 @@ function drawGear(gear, index, time) {
   ctx.fillStyle = "#d0a467";
   ctx.beginPath();
   ctx.arc(0, 0, gear.radius * .055, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAuxiliaryGearSystem(time) {
+  if (gameState.currentLevel !== 4) return;
+  ctx.save();
+  ctx.fillStyle = "#211812";
+  ctx.fillRect(674, 232, 228, 126);
+  ctx.strokeStyle = "#806341";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(674, 232, 228, 126);
+  ctx.fillStyle = "#e0bd82";
+  ctx.font = "7px DM Mono, monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("BRIDGE SYNCHRONIZER · A–E", 788, 248);
+  ctx.restore();
+
+  const bridgePhase = gameState.motionElapsed * Math.PI * 2
+    / (activeLevelConfig.bridgePositionPeriodSeconds * 3);
+  auxiliaryGears.forEach((gear, index) =>
+    drawGear(gear, index, time, auxiliaryGears, bridgePhase, 0),
+  );
+
+  ctx.save();
+  ctx.strokeStyle = "#bd925b";
+  ctx.lineWidth = 4;
+  line([[896, 295], [931, 295], [953, 315], [978, 315]], "#bd925b", 4);
+  ctx.fillStyle = "#d0a467";
+  ctx.beginPath();
+  ctx.arc(978, 315, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -1421,21 +1497,32 @@ function drawMarble() {
 }
 
 function drawEmbers(time) {
+  const seconds = time / 1000;
+  const visibleEmbers = gameState.currentLevel >= 4 ? embers : embers.slice(0, 42);
   ctx.save();
-  for (const ember of embers) {
+  for (const ember of visibleEmbers) {
     ember.y -= ember.rise * .35;
-    ember.x += Math.sin(time + ember.phase) * .18;
+    ember.x += Math.sin(seconds * 1.6 + ember.phase) * (ember.charcoal ? .42 : .18);
     if (ember.y < 320) {
       ember.y = 480 + Math.random() * 235;
       ember.x = 590 + Math.random() * 325;
     }
-    ctx.globalAlpha = .25 + (Math.sin(time * 2 + ember.phase) + 1) * .3;
-    ctx.fillStyle = "#ffb45b";
-    ctx.shadowColor = "#ff8c38";
-    ctx.shadowBlur = 9;
+    const glow = .5 + Math.sin(seconds * 4.2 + ember.phase) * .5;
+    ctx.globalAlpha = ember.charcoal ? .28 + glow * .46 : .2 + glow * .42;
+    ctx.fillStyle = ember.charcoal ? "#ffbf68" : "#ffb45b";
+    ctx.shadowColor = ember.charcoal ? "#ff6b2d" : "#ff8c38";
+    ctx.shadowBlur = ember.charcoal ? 13 + glow * 12 : 9;
     ctx.beginPath();
     ctx.arc(ember.x, ember.y, ember.size, 0, Math.PI * 2);
     ctx.fill();
+    if (ember.charcoal) {
+      ctx.globalAlpha = .62 + glow * .2;
+      ctx.fillStyle = "#542719";
+      ctx.shadowBlur = 2;
+      ctx.beginPath();
+      ctx.arc(ember.x, ember.y, ember.size * .42, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -1463,6 +1550,7 @@ function drawScene(time) {
     pixelRatio * sceneOffsetY,
   );
   drawBrickwork();
+  drawWorkshopLighting(time);
   drawAdvancedCourseAmbience(time);
 
   const supportLeft = gameState.currentLevel >= 3 ? 980 : 966;
@@ -1475,6 +1563,7 @@ function drawScene(time) {
   ctx.fillRect(gameState.currentLevel >= 3 ? 980 : 1003, 271, 16, 137);
   ctx.fillRect(1390, 271, 16, 137);
   gears.slice(0, activeLevelConfig.gearCount || 3).forEach((gear, index) => drawGear(gear, index, time));
+  drawAuxiliaryGearSystem(time);
 
   drawFurnace(time);
   drawMicrometer();

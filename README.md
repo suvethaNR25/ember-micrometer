@@ -27,7 +27,11 @@ bridges with the micrometer, then guide the marble across each moving gap.
   bridges, and a visible three-gear train. Clear all three synchronized bridges
   for a Level 3 victory; a first-try clear awards a bonus.
 - Level 4 extends the course across five nodes (A-E) and four synchronized,
-  shifting bridges, with four moving forge hazards and faster charcoal drafts.
+  staggered shifting bridges. A second bridge-timing gear system turns in sync
+  with the main four-ring train; four moving forge hazards and faster charcoal
+  drafts complete the course.
+- The expanded forge adds stronger pulsing flames, glowing charcoal embers, and
+  layered furnace and gear lighting.
 - The Level 3 victory unlocks Level 4. Clearing Level 4 completes the challenge.
 - Clear every bridge with the rolling marble to complete the level. Each level
   awards its completion points once: 100 for Level 1, 150 for Level 2, 200 for

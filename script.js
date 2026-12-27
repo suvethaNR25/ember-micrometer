@@ -19,8 +19,9 @@ const selectedBridgeLabel = document.querySelector("#selected-bridge-label");
 const bridgeTabs = Array.from(document.querySelectorAll(".bridge-tab"));
 const retryButton = document.querySelector("#retry-run");
 const releaseButton = document.querySelector("#release-marble");
-const unlockLevelTwoButton = document.querySelector("#unlock-level-two");
+const advanceLevelButton = document.querySelector("#advance-level");
 const objectiveName = document.querySelector(".objective-name");
+const objectiveStageLabel = document.querySelector("#objective-stage-label");
 const scoreOutput = document.querySelector("#score");
 const levelLabel = document.querySelector("#level-label");
 const escapeAction = document.querySelector("#escape-action");
@@ -79,7 +80,29 @@ const levelConfigs = {
       zoneHalfWidth: 165,
     },
   },
+  3: {
+    number: 3,
+    marbleDiameterMm: 3.4,
+    safeGapMm: 2.6,
+    completionScore: 200,
+    marbleSpeed: 360,
+    bridgeMotionAmplitude: 34,
+    bridgeMotionPeriod: 2.3,
+    collisionRestitution: .12,
+    rollingFriction: 9,
+    charcoalDrafts: true,
+    firstDraftZone: 1,
+    drafts: {
+      warningSeconds: .75,
+      activeSeconds: 2.8,
+      calmSeconds: .8,
+      unsafeGapMm: 2,
+      windAcceleration: 220,
+      zoneHalfWidth: 180,
+    },
+  },
 };
+const finalLevelNumber = Math.max(...Object.keys(levelConfigs).map(Number));
 let activeLevelConfig = levelConfigs[1];
 let maximumSafeGap = activeLevelConfig.safeGapMm * pixelsPerMillimeter;
 const micrometerNodes = [
@@ -126,9 +149,7 @@ const gameState = {
   currentLevel: 1,
   selectedBridgeIndex: 0,
   score: 0,
-  levelOneComplete: false,
-  levelTwoUnlocked: false,
-  levelTwoComplete: false,
+  completedLevels: new Set(),
   checkpoint: null,
   motionElapsed: 0,
 };
@@ -345,16 +366,19 @@ function finishBridgeCrossing(success) {
   bridgeFeedback.dataset.outcome = success ? "success" : "failed";
   releaseButton.hidden = true;
   if (success) {
-    const completionKey = gameState.currentLevel === 1 ? "levelOneComplete" : "levelTwoComplete";
-    if (!gameState[completionKey]) {
-      gameState[completionKey] = true;
+    if (!gameState.completedLevels.has(gameState.currentLevel)) {
+      gameState.completedLevels.add(gameState.currentLevel);
       gameState.score += activeLevelConfig.completionScore;
       scoreOutput.textContent = String(gameState.score).padStart(3, "0");
     }
-    bridgeResult.textContent = `LEVEL ${activeLevelConfig.number} COMPLETE`;
+    const hasNextLevel = gameState.currentLevel < finalLevelNumber;
+    bridgeResult.textContent = hasNextLevel
+      ? `LEVEL ${activeLevelConfig.number} COMPLETE · +${activeLevelConfig.completionScore} POINTS`
+      : `ALL CHALLENGES COMPLETE · +${activeLevelConfig.completionScore} POINTS`;
     objectiveName.textContent = `Path crossed · Level ${activeLevelConfig.number} complete`;
     retryButton.hidden = true;
-    unlockLevelTwoButton.hidden = gameState.currentLevel !== 1 || gameState.levelTwoUnlocked;
+    advanceLevelButton.hidden = !hasNextLevel;
+    if (hasNextLevel) advanceLevelButton.textContent = `UNLOCK LEVEL ${gameState.currentLevel + 1}`;
   } else {
     bridgeResult.textContent = `BRIDGE ${bridges[marbleState.bridgeIndex].leftNode}–${bridges[marbleState.bridgeIndex].rightNode} FAILED`;
     objectiveName.textContent = gameState.checkpoint
@@ -362,9 +386,11 @@ function finishBridgeCrossing(success) {
       : `Bridge ${bridges[marbleState.bridgeIndex].leftNode}–${bridges[marbleState.bridgeIndex].rightNode} failed · retry`;
     retryButton.hidden = false;
     retryButton.textContent = gameState.checkpoint ? `RETRY FROM ${gameState.checkpoint.nodeId}` : "ROLL AGAIN";
-    unlockLevelTwoButton.hidden = true;
+    advanceLevelButton.hidden = true;
   }
-  runStatus.textContent = success ? `LEVEL ${activeLevelConfig.number} COMPLETE` : "BRIDGE FAILED";
+  runStatus.textContent = success
+    ? gameState.currentLevel === finalLevelNumber ? "WORKSHOP COMPLETE" : `LEVEL ${activeLevelConfig.number} COMPLETE`
+    : "BRIDGE FAILED";
   runStatus.parentElement.classList.remove("is-active");
   runStatus.parentElement.classList.toggle("is-success", success);
   runStatus.parentElement.classList.toggle("is-failed", !success);
@@ -1117,8 +1143,9 @@ function startLevel(number) {
   setGameMode("calibrating");
   resetMarble(false);
   updateMicrometer();
+  objectiveStageLabel.textContent = number === 1 ? "FIRST TASK" : `LEVEL ${number} OBJECTIVE`;
   objectiveName.textContent = `Level ${number}: calibrate both moving bridges`;
-  unlockLevelTwoButton.hidden = true;
+  advanceLevelButton.hidden = true;
   canvas.focus();
 }
 
@@ -1280,11 +1307,9 @@ retryButton.addEventListener("click", () => {
   resetMarble(true, Boolean(gameState.checkpoint));
   setGameMode("running");
 });
-unlockLevelTwoButton.addEventListener("click", () => {
-  if (!gameState.levelOneComplete || gameState.levelTwoUnlocked) return;
-  gameState.levelTwoUnlocked = true;
-  unlockLevelTwoButton.textContent = "LEVEL 2";
-  startLevel(2);
+advanceLevelButton.addEventListener("click", () => {
+  if (!gameState.completedLevels.has(gameState.currentLevel) || gameState.currentLevel >= finalLevelNumber) return;
+  startLevel(gameState.currentLevel + 1);
 });
 document.querySelectorAll(".thimble-step").forEach((button) => {
   button.addEventListener("click", () => rotateThimble(Number(button.dataset.turn)));

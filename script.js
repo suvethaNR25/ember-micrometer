@@ -18,6 +18,7 @@ const draftIndicatorText = document.querySelector("#draft-indicator-text");
 const selectedBridgeLabel = document.querySelector("#selected-bridge-label");
 const bridgeTabs = Array.from(document.querySelectorAll(".bridge-tab"));
 const bridgeSelector = document.querySelector(".bridge-selector");
+const thimbleButtons = Array.from(document.querySelectorAll(".thimble-step"));
 const retryButton = document.querySelector("#retry-run");
 const releaseButton = document.querySelector("#release-marble");
 const advanceLevelButton = document.querySelector("#advance-level");
@@ -87,6 +88,7 @@ const levelConfigs = {
   3: {
     number: 3,
     bridgeCount: 3,
+    initialBridgeTicks: [30, 370, 30],
     marbleDiameterMm: 3.4,
     safeGapMm: 2.6,
     completionScore: 200,
@@ -256,6 +258,14 @@ function activeBridges() {
   return bridges.slice(0, activeBridgeCount());
 }
 
+function allBridgesAligned() {
+  return activeBridges().every((bridge) => bridge.ticks / 100 <= activeLevelConfig.safeGapMm);
+}
+
+function canAdjustBridgeGaps() {
+  return gameState.mode !== "running" || marbleState.status !== "rolling";
+}
+
 function gearDirection(index) {
   return activeLevelConfig.number === 3 && index % 2 === 1 ? -1 : 1;
 }
@@ -309,7 +319,8 @@ function updateBridgeRule() {
     const bridge = activeBridges()[draftState.zoneIndex];
     bridgeRule.textContent = `DRAFT WARNING · ${bridge.leftNode}–${bridge.rightNode} SOON · LIMIT ≤ ${charcoalDraftConfig.unsafeGapMm.toFixed(2)} MM`;
   } else {
-    bridgeRule.textContent = `${activeLevelConfig.charcoalDrafts ? "DRAFTS ON" : "DRAFTS OFF"} · GEARS LINKED · SAFE GAP ≤ ${activeLevelConfig.safeGapMm.toFixed(2)} MM`;
+    const networkLabel = activeBridgeCount() === 3 ? "3-RING GEAR NETWORK" : "GEARS LINKED";
+    bridgeRule.textContent = `${activeLevelConfig.charcoalDrafts ? "DRAFTS ON" : "DRAFTS OFF"} · ${networkLabel} · ALIGN ALL ≤ ${activeLevelConfig.safeGapMm.toFixed(2)} MM`;
   }
 }
 
@@ -432,6 +443,7 @@ function finishBridgeCrossing(success) {
   runStatus.parentElement.classList.remove("is-active");
   runStatus.parentElement.classList.toggle("is-success", success);
   runStatus.parentElement.classList.toggle("is-failed", !success);
+  updateCalibrationControls();
 }
 
 function resolveTrackCollisions(gaps, safeGapLimits, delta) {
@@ -555,7 +567,16 @@ function updateMarblePhysics(delta) {
         updateBridgeIndicators();
         marbleState.bridgeIndex++;
         if (marbleState.bridgeIndex === activeBridgeCount()) {
-          finishBridgeCrossing(true);
+          const unalignedIndex = currentBridges.findIndex((candidate) =>
+            candidate.ticks / 100 > activeLevelConfig.safeGapMm,
+          );
+          if (unalignedIndex === -1) {
+            finishBridgeCrossing(true);
+          } else {
+            gameState.checkpoint = null;
+            marbleState.bridgeIndex = unalignedIndex;
+            finishBridgeCrossing(false);
+          }
         } else {
           marbleState.crossing = false;
           marbleState.bridgeStallTime = 0;
@@ -1242,6 +1263,7 @@ function setGameMode(mode) {
   releaseButton.hidden = !calibrating;
   runStatus.parentElement.classList.toggle("is-active", active);
   runStatus.parentElement.classList.remove("is-success", "is-failed");
+  updateCalibrationControls();
 }
 
 function toggleRun() {
@@ -1282,8 +1304,9 @@ function startLevel(number) {
   draftState.noticeKey = "";
   updateDraftIndicator();
   gearTrain.phase = 0;
-  bridges.forEach((bridge) => {
-    bridge.ticks = 400;
+  const initialBridgeTicks = activeLevelConfig.initialBridgeTicks || [];
+  bridges.forEach((bridge, index) => {
+    bridge.ticks = initialBridgeTicks[index] === undefined ? 400 : initialBridgeTicks[index];
     bridge.outcome = "pending";
   });
   gearTrain.referenceTicks = activeBridges().map((bridge) => bridge.ticks);
@@ -1328,6 +1351,17 @@ function updateBridgeIndicators() {
               ? "DRAFT SOON"
               : safe ? "READY" : "ADJUST GAP";
   });
+  updateCalibrationControls();
+}
+
+function updateCalibrationControls() {
+  const canAdjust = canAdjustBridgeGaps();
+  bridgeTabs.forEach((tab, index) => {
+    tab.disabled = !canAdjust || index >= activeBridgeCount();
+  });
+  thimbleButtons.forEach((button) => { button.disabled = !canAdjust; });
+  bridgePosition.disabled = !canAdjust;
+  releaseButton.disabled = gameState.mode === "calibrating" && !allBridgesAligned();
 }
 
 function updateMicrometer() {
@@ -1372,6 +1406,7 @@ function updateMicrometer() {
 }
 
 function setMicrometerTicks(ticks) {
+  if (!canAdjustBridgeGaps()) return;
   const selectedIndex = gameState.selectedBridgeIndex;
   const currentBridges = activeBridges();
   const selectedBridge = currentBridges[selectedIndex];
@@ -1381,11 +1416,10 @@ function setMicrometerTicks(ticks) {
   const baseTeeth = gears[0].teeth;
   const phaseDelta = (desiredTicks - selectedBridge.ticks) * tickAngle * selectedGear.teeth / baseTeeth * gearDirection(selectedIndex);
   const phaseBounds = currentBridges.map((bridge, index) => {
-    const phasePerTick = tickAngle * gears[index].teeth / baseTeeth;
-    return {
-      min: -gearTrain.referenceTicks[index] * phasePerTick,
-      max: (maxMicrometerTicks - gearTrain.referenceTicks[index]) * phasePerTick,
-    };
+    const phasePerTick = tickAngle * gears[index].teeth / baseTeeth * gearDirection(index);
+    const minimum = -gearTrain.referenceTicks[index] * phasePerTick;
+    const maximum = (maxMicrometerTicks - gearTrain.referenceTicks[index]) * phasePerTick;
+    return { min: Math.min(minimum, maximum), max: Math.max(minimum, maximum) };
   });
   const minimumPhase = Math.max(...phaseBounds.map((bounds) => bounds.min));
   const maximumPhase = Math.min(...phaseBounds.map((bounds) => bounds.max));
@@ -1402,7 +1436,7 @@ function setMicrometerTicks(ticks) {
 }
 
 function selectBridge(index) {
-  if (!activeBridges()[index]) return;
+  if (!canAdjustBridgeGaps() || !activeBridges()[index]) return;
   gameState.selectedBridgeIndex = index;
   micrometerState.ticks = bridges[index].ticks;
   updateMicrometer();
@@ -1451,7 +1485,10 @@ function endDialDrag() {
 window.addEventListener("resize", resizeCanvas);
 beginButton.addEventListener("click", toggleRun);
 releaseButton.addEventListener("click", () => {
-  if (gameState.mode !== "calibrating") return;
+  if (gameState.mode !== "calibrating" || !allBridgesAligned()) {
+    updateMicrometer();
+    return;
+  }
   resetMarble(true);
   setGameMode("running");
   objectiveName.textContent = `Cross ${activeBridgeCount() === 3 ? "all three" : "both"} calibrated bridges`;
@@ -1465,7 +1502,7 @@ advanceLevelButton.addEventListener("click", () => {
   if (!gameState.completedLevels.has(gameState.currentLevel) || gameState.currentLevel >= finalLevelNumber) return;
   startLevel(gameState.currentLevel + 1);
 });
-document.querySelectorAll(".thimble-step").forEach((button) => {
+thimbleButtons.forEach((button) => {
   button.addEventListener("click", () => rotateThimble(Number(button.dataset.turn)));
 });
 bridgeTabs.forEach((tab) => {
@@ -1475,7 +1512,7 @@ bridgePosition.addEventListener("input", () => {
   setMicrometerTicks(Number(bridgePosition.value) * 100);
 });
 canvas.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || !canAdjustBridgeGaps()) return;
   const point = pointerScenePosition(event);
   if (!pointerIsOnDial(point)) return;
   const center = dialPosition();
@@ -1522,7 +1559,7 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (event.target instanceof HTMLInputElement || gameState.mode === "idle") return;
+  if (event.target instanceof HTMLInputElement || gameState.mode === "idle" || !canAdjustBridgeGaps()) return;
 
   const keyboardTurns = {
     ArrowLeft: -1,

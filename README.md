@@ -7,6 +7,9 @@ bridges with the micrometer, then roll the marble across both gaps.
 
 - Calibrate both bridge gaps to the current level's safe limit.
 - The coupled gears link the bridge readings, so adjusting one affects the others.
+- Every connected bridge must be within its safe limit before the marble can be
+  released. The gear controls lock while it rolls, and the whole network is
+  checked again at the destination.
 - Charcoal drafts cycle through warning, active, and calm phases. During an
   active draft, the targeted bridge has a stricter safe-gap limit.
 - Level 3 expands the course to four micrometer nodes (A-D), three narrow

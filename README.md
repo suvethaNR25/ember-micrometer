@@ -30,6 +30,9 @@ bridges with the micrometer, then guide the marble across each moving gap.
   staggered shifting bridges. A second bridge-timing gear system turns in sync
   with the main four-ring train; four moving forge hazards and faster charcoal
   drafts complete the course.
+- Two Level 4 gear networks overlap at bridge B-C. Adjusting any ring drives
+  its neighbors through both networks; watch the shift countdown and solve each
+  linked ring target before the bridge positions move.
 - The expanded forge adds stronger pulsing flames, glowing charcoal embers, and
   layered furnace and gear lighting.
 - The Level 3 victory unlocks Level 4. Clearing Level 4 completes the challenge.

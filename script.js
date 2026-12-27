@@ -12,6 +12,7 @@ const calibrationIndicator = document.querySelector("#calibration-indicator");
 const calibrationLabel = document.querySelector("#calibration-label");
 const calibrationChances = document.querySelector("#calibration-chances");
 const calibrationBudget = document.querySelector(".calibration-budget");
+const gearNetworkHint = document.querySelector("#gear-network-hint");
 const bridgeFeedback = document.querySelector("#bridge-feedback");
 const bridgeResult = document.querySelector("#bridge-result");
 const bridgeRule = document.querySelector(".bridge-rule");
@@ -148,6 +149,11 @@ const levelConfigs = {
     marbleSpeed: 405,
     bridgeMotionAmplitude: 43,
     gearTeeth: [20, 16, 12, 9],
+    gearNetworks: [
+      { name: "FURNACE DRIVE", bridgeIndices: [0, 1], driverBridgeIndex: 0 },
+      { name: "BRIDGE SYNCHRONIZER", bridgeIndices: [1, 2, 3], driverBridgeIndex: 1 },
+    ],
+    couplingBridgeIndex: 1,
     bridgePositionOffsets: [0, 1, 2, 1],
     movingObstacles: [
       { x: 575, horizontalAmplitude: 32, verticalAmplitude: 39, periodSeconds: 2, phase: .4 },
@@ -247,6 +253,8 @@ let sceneOffsetX = 0;
 let sceneOffsetY = 0;
 let bridgePositionSignature = "";
 let calibrationAttemptsRemaining = levelConfigs[1].calibrationAttempts;
+let gearNetworkStates = [];
+let gearNetworkHintKey = "";
 const gameState = {
   mode: "idle",
   currentLevel: 1,
@@ -462,13 +470,33 @@ function updateBridgeRule() {
     const bridge = activeBridges()[draftState.zoneIndex];
     bridgeRule.textContent = `DRAFT WARNING · ${bridge.leftNode}–${bridge.rightNode} SOON · LIMIT ≤ ${charcoalDraftConfig.unsafeGapMm.toFixed(2)} MM`;
   } else {
-    const networkLabel = activeBridgeCount() === 3
-      ? "3-RING GEAR NETWORK"
-      : activeBridgeCount() === 4
-        ? "4-RING SYNCHRONIZED TRAIN"
-        : activeLevelConfig.number === 2 ? "RATIO GEAR TRAIN" : "GEARS LINKED";
+    const networkLabel = activeLevelConfig.gearNetworks
+      ? "TWO COUPLED GEAR NETWORKS"
+      : activeBridgeCount() === 3
+        ? "3-RING GEAR NETWORK"
+        : activeBridgeCount() === 4
+          ? "4-RING SYNCHRONIZED TRAIN"
+          : activeLevelConfig.number === 2 ? "RATIO GEAR TRAIN" : "GEARS LINKED";
     bridgeRule.textContent = `${activeLevelConfig.charcoalDrafts ? "DRAFTS ON" : "DRAFTS OFF"} · ${networkLabel} · SHIFT ${activeLevelConfig.bridgePositionPeriodSeconds}S · ALIGN P${bridgePositionIndex() + 1}`;
   }
+}
+
+function updateGearNetworkHint() {
+  const networkCount = activeLevelConfig.gearNetworks ? activeLevelConfig.gearNetworks.length : 0;
+  gearNetworkHint.hidden = networkCount === 0;
+  if (!networkCount) {
+    gearNetworkHintKey = "";
+    return;
+  }
+
+  const phase = bridgePositionPhase();
+  const progressToShift = phase.progress < .8 ? .8 - phase.progress : 1.8 - phase.progress;
+  const secondsToShift = Math.max(0, progressToShift * activeLevelConfig.bridgePositionPeriodSeconds);
+  const countdown = secondsToShift.toFixed(1);
+  const key = `${networkCount}:${countdown}`;
+  if (key === gearNetworkHintKey) return;
+  gearNetworkHintKey = key;
+  gearNetworkHint.textContent = `${networkCount} COUPLED LOOPS · B–C SHARES BOTH · SHIFT IN ${countdown}S`;
 }
 
 function updateDraftCycle(delta) {
@@ -1537,6 +1565,7 @@ function drawScene(time) {
     gameState.motionElapsed += delta;
     updateBridgePositionCycle();
   }
+  updateGearNetworkHint();
   if (gameState.mode === "running") updateMarblePhysics(delta);
 
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -1649,7 +1678,7 @@ function startLevel(number) {
     ? "THE FOURFOLD FOUNDRY"
     : number >= 3 ? "THE GEARWORKS" : "THE BELLOWS ROOM";
   bridgeSelector.setAttribute("aria-label", number === 4
-    ? "Choose one of four synchronized gear-linked bridges to calibrate"
+    ? "Choose a bridge in either of two coupled gear networks; bridge B to C links the networks and adjustments affect neighboring bridges"
     : number === 3
       ? "Choose one of three gear-linked bridges to calibrate; turning any bridge changes all three readings"
       : "Choose a gear-linked bridge to calibrate; turning either bridge changes both readings");
@@ -1683,6 +1712,15 @@ function startLevel(number) {
     bridge.outcome = "pending";
   });
   gearTrain.referenceTicks = activeBridges().map((bridge) => bridge.ticks);
+  gearNetworkStates = activeLevelConfig.gearNetworks
+    ? activeLevelConfig.gearNetworks.map((network) => ({
+      ...network,
+      phaseTicks: 0,
+      referenceTicks: gearTrain.referenceTicks.slice(),
+    }))
+    : [];
+  gearNetworkHintKey = "";
+  updateGearNetworkHint();
   micrometerState.ticks = bridges[0].ticks;
   setGameMode("calibrating");
   resetMarble(false);
@@ -1806,13 +1844,72 @@ function updateBridgePositionCycle() {
   updateMicrometer();
 }
 
+function gearNetworkCoefficient(network, bridgeIndex) {
+  const driverIndex = network.driverBridgeIndex;
+  return gears[driverIndex].teeth / gears[bridgeIndex].teeth
+    * gearDirection(bridgeIndex) / gearDirection(driverIndex);
+}
+
+function applyGearNetworkPhase(network, phaseTicks) {
+  const phaseBounds = network.bridgeIndices.map((bridgeIndex) => {
+    const coefficient = gearNetworkCoefficient(network, bridgeIndex);
+    const referenceTicks = network.referenceTicks[bridgeIndex];
+    const minimum = -referenceTicks / coefficient;
+    const maximum = (maxMicrometerTicks - referenceTicks) / coefficient;
+    return { min: Math.min(minimum, maximum), max: Math.max(minimum, maximum) };
+  });
+  const minimumPhase = Math.max(...phaseBounds.map((bounds) => bounds.min));
+  const maximumPhase = Math.min(...phaseBounds.map((bounds) => bounds.max));
+  network.phaseTicks = Math.max(minimumPhase, Math.min(maximumPhase, phaseTicks));
+
+  network.bridgeIndices.forEach((bridgeIndex) => {
+    const referenceTicks = network.referenceTicks[bridgeIndex];
+    const ticks = referenceTicks + network.phaseTicks * gearNetworkCoefficient(network, bridgeIndex);
+    bridges[bridgeIndex].ticks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  });
+}
+
+function setCoupledGearNetworkTicks(selectedIndex, desiredTicks) {
+  const sourceIndex = gearNetworkStates.findIndex((network) =>
+    network.bridgeIndices.includes(selectedIndex),
+  );
+  if (sourceIndex === -1) return false;
+
+  const sourceNetwork = gearNetworkStates[sourceIndex];
+  const sourceCoefficient = gearNetworkCoefficient(sourceNetwork, selectedIndex);
+  const sourcePhase = (desiredTicks - sourceNetwork.referenceTicks[selectedIndex]) / sourceCoefficient;
+  applyGearNetworkPhase(sourceNetwork, sourcePhase);
+
+  const sharedBridgeIndex = activeLevelConfig.couplingBridgeIndex;
+  const linkedNetwork = gearNetworkStates.find((network, index) =>
+    index !== sourceIndex && network.bridgeIndices.includes(sharedBridgeIndex),
+  );
+  if (linkedNetwork) {
+    const linkedCoefficient = gearNetworkCoefficient(linkedNetwork, sharedBridgeIndex);
+    const linkedPhase = (bridges[sharedBridgeIndex].ticks
+      - linkedNetwork.referenceTicks[sharedBridgeIndex]) / linkedCoefficient;
+    applyGearNetworkPhase(linkedNetwork, linkedPhase);
+  }
+
+  const tickAngle = Math.PI * 2 / divisionsPerTurn;
+  gearTrain.phase = (bridges[0].ticks - gearTrain.referenceTicks[0]) * tickAngle;
+  return true;
+}
+
 function setMicrometerTicks(ticks) {
   if (!canAdjustBridgeGaps()) return;
   const selectedIndex = gameState.selectedBridgeIndex;
   const currentBridges = activeBridges();
   const selectedBridge = currentBridges[selectedIndex];
-  const selectedGear = gears[selectedIndex];
   const desiredTicks = Math.max(0, Math.min(maxMicrometerTicks, Math.round(ticks)));
+  if (gearNetworkStates.length) {
+    if (!setCoupledGearNetworkTicks(selectedIndex, desiredTicks)) return;
+    micrometerState.ticks = selectedBridge.ticks;
+    updateMicrometer();
+    return;
+  }
+
+  const selectedGear = gears[selectedIndex];
   const tickAngle = Math.PI * 2 / divisionsPerTurn;
   const baseTeeth = gears[0].teeth;
   const phaseDelta = (desiredTicks - selectedBridge.ticks) * tickAngle * selectedGear.teeth / baseTeeth * gearDirection(selectedIndex);

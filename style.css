@@ -303,6 +303,8 @@ button, a { font: inherit; }
 .calibration-scale { display: flex; justify-content: space-between; color: #9c8a70; font-size: 7px; }
 .micrometer-hint { margin: 9px 0 0; color: #b6a184; font-size: 7px; letter-spacing: .07em; }
 .bridge-rule { margin: 5px 0 0; color: #9c8a70; font-size: 6px; letter-spacing: .04em; white-space: nowrap; }
+.gear-network-hint { margin: 5px 0 0; color: #e8b86f; font-size: 6px; letter-spacing: .04em; white-space: nowrap; }
+.gear-network-hint[hidden] { display: none; }
 .bridge-feedback { display: flex; min-height: 25px; align-items: center; gap: 6px; margin-top: 7px; padding-top: 6px; border-top: 1px solid #94734b55; color: #d4c192; font-size: 7px; letter-spacing: .07em; }
 .bridge-feedback > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bridge-feedback[data-outcome="success"] { color: #b8d79b; }

@@ -6,10 +6,12 @@ bridges with the micrometer, then roll the marble across both gaps.
 ## Challenge
 
 - Calibrate both bridge gaps to the current level's safe limit.
-- The coupled gears make adjustments to either bridge affect both readings.
+- The coupled gears link the bridge readings, so adjusting one affects the others.
 - Charcoal drafts cycle through warning, active, and calm phases. During an
   active draft, the targeted bridge has a stricter safe-gap limit.
-- Clear both bridges with the rolling marble to complete the level. Each level
+- Level 3 expands the course to four micrometer nodes (A-D), three narrow
+  bridges, and a visible three-gear train.
+- Clear every bridge with the rolling marble to complete the level. Each level
   awards its completion points once: 100 for Level 1, 150 for Level 2, and 200
   for Level 3. Points accumulate across the challenge.
 - Use the completion button to advance from Level 1 to 2 and from Level 2 to 3.

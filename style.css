@@ -112,6 +112,17 @@ button, a { font: inherit; }
   from { opacity: .55; }
   to { opacity: 1; }
 }
+.game-card[data-level="3"] .scene-vignette::before { opacity: .8; }
+.game-card[data-level="3"] .scene-vignette::after {
+  background:
+    radial-gradient(ellipse at 36% 60%, #ff8c3e38, transparent 37%),
+    radial-gradient(ellipse at 81% 43%, #d85c3020, transparent 32%);
+  animation: level-three-glow 1.8s ease-in-out infinite alternate;
+}
+@keyframes level-three-glow {
+  from { opacity: .5; }
+  to { opacity: 1; }
+}
 
 .hud { position: absolute; z-index: 1; display: flex; justify-content: space-between; }
 .hud-top { top: 5.2%; left: 4%; right: 4%; align-items: flex-start; }
@@ -198,6 +209,9 @@ button, a { font: inherit; }
 .draft-indicator[data-state="active"] .draft-glyph { color: #ff8a62; animation-duration: .45s; }
 .draft-indicator[data-state="calm"], .draft-indicator[data-state="calmed"] { border-color: #78916b88; color: #bfd0a5; }
 .bridge-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 9px; }
+.game-card[data-level="3"] .micrometer-controls { width: 280px; }
+.game-card[data-level="3"] .bridge-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.game-card[data-level="3"] .bridge-tab { padding-right: 4px; padding-left: 4px; }
 .bridge-tab { min-width: 0; padding: 6px 7px 5px; border: 1px solid #80654488; background: #201912d9; color: #c7b393; cursor: pointer; text-align: left; font: 7px var(--mono); letter-spacing: .04em; transition: border-color .15s, background .15s; }
 .bridge-tab:hover { border-color: #d3a969; background: #38291c; }
 .bridge-tab.is-selected { border-color: #e0b46f; background: linear-gradient(135deg, #57402a, #2e2218); box-shadow: inset 0 0 0 1px #e0b46f26, 0 0 9px #e0a05021; color: #f1d5a6; }
@@ -336,6 +350,7 @@ button, a { font: inherit; }
   .intro h1 { font-size: clamp(32px, 8vw, 48px); }
   .begin-button { min-width: 190px; height: 39px; }
   .micrometer-controls { top: 14%; bottom: auto; left: 5%; width: min(235px, 63%); padding: 10px 11px 8px; }
+  .game-card[data-level="3"] .micrometer-controls { width: min(280px, 63%); }
   .hud-bottom { right: 5%; bottom: 4%; left: 5%; }
   .objective { gap: 5px; }
   .objective-icon { font-size: 19px; }

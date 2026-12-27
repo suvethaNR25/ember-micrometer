@@ -221,6 +221,7 @@ button, a { font: inherit; }
 .bridge-tab-heading output { color: #f1d39d; font-size: 8px; }
 .bridge-tab-state { display: block; margin-top: 3px; color: #b89b70; font-size: 6px; letter-spacing: .08em; }
 .bridge-tab[data-state="ready"] .bridge-tab-state { color: #aeca93; }
+.bridge-tab[data-state="misaligned"] .bridge-tab-state { color: #f18e6c; animation: alignment-alert .7s ease-in-out infinite alternate; }
 .bridge-tab[data-state="warning"] .bridge-tab-state, .bridge-tab[data-state="draft"] .bridge-tab-state { color: #f2c16e; }
 .bridge-tab[data-state="unsafe"] .bridge-tab-state { color: #f18e6c; }
 .bridge-tab[data-state="passed"] .bridge-tab-state { color: #b8d79b; }
@@ -296,6 +297,7 @@ button, a { font: inherit; }
 .bridge-feedback[data-outcome="warning"] .bridge-feedback-dot { background: #efb466; box-shadow: 0 0 7px #ef9b51; }
 .retry-run, .level-action { flex: 0 0 auto; margin-left: auto; padding: 5px 7px; border: 1px solid #94734b8c; background: #37281c; color: #f1c47e; cursor: pointer; font: 7px var(--mono); letter-spacing: .06em; }
 .retry-run:hover, .level-action:hover { border-color: #e5bb7b; background: #57402a; }
+.retry-run:disabled { border-color: #80654488; background: #201912; color: #8e806b; cursor: not-allowed; }
 .retry-run:focus-visible, .level-action:focus-visible { outline: 2px solid #f2cf94; outline-offset: 2px; }
 .retry-run[hidden], .level-action[hidden] { display: none; }
 .level-action:disabled { border-color: #547148; background: #273223; color: #b8d79b; cursor: default; }
@@ -331,6 +333,10 @@ button, a { font: inherit; }
 @keyframes draft-warning-pulse {
   from { box-shadow: 0 0 0 #e6a44b00; }
   to { box-shadow: 0 0 10px #e6a44b3d; }
+}
+@keyframes alignment-alert {
+  from { opacity: .65; }
+  to { opacity: 1; }
 }
 
 @media (min-height: 850px) {
